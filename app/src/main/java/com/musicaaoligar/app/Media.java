@@ -19,7 +19,7 @@ public final class Media {
     }
 
     public static void play(Context c) { key(c, KeyEvent.KEYCODE_MEDIA_PLAY, true); }
-    public static void pause(Context c) { key(c, KeyEvent.KEYCODE_MEDIA_PAUSE, false); }
+    public static void pause(Context c) { key(c, KeyEvent.KEYCODE_MEDIA_PAUSE, true); }
     public static void next(Context c) { key(c, KeyEvent.KEYCODE_MEDIA_NEXT, false); }
     public static void previous(Context c) { key(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS, false); }
 
@@ -28,29 +28,99 @@ public final class Media {
         return am != null && am.isMusicActive();
     }
 
-    public static void volumeUp(Context c) {
+    private static int savedVolume = -1;
+
+    public static int volume(Context c) {
         AudioManager am = am(c);
-        if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+        return am == null ? -1 : am.getStreamVolume(AudioManager.STREAM_MUSIC);
     }
 
-    public static void volumeDown(Context c) {
+    public static int maxVolume(Context c) {
         AudioManager am = am(c);
-        if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+        return am == null ? -1 : am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    public static void volumeUp(Context c) { changeVolume(c, true); }
+    public static void volumeDown(Context c) { changeVolume(c, false); }
+
+    /** Tenta um método; se o volume não mudar, tenta o próximo. Tudo vai para o registro. */
+    private static void changeVolume(Context c, boolean up) {
+        AudioManager am = am(c);
+        if (am == null) { DiagLog.add(c, "Volume: AudioManager indisponível"); return; }
+        int dir = up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+        int before = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        String label = up ? "Volume +" : "Volume −";
+        if ((up && before >= max) || (!up && before <= 0)) {
+            DiagLog.add(c, label + ": já está no " + (up ? "máximo" : "mínimo") + " (" + before + "/" + max + ")");
+            return;
+        }
+        // Método A: volume de música
+        try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI); }
+        catch (Throwable t) { DiagLog.error(c, "volume A", t); }
+        int after = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (after != before) { DiagLog.add(c, label + ": " + before + " → " + after + "/" + max + " (método A)"); return; }
+        // Método B: volume sugerido pelo sistema
+        try { am.adjustSuggestedStreamVolume(dir, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI); }
+        catch (Throwable t) { DiagLog.error(c, "volume B", t); }
+        after = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (after != before) { DiagLog.add(c, label + ": " + before + " → " + after + "/" + max + " (método B)"); return; }
+        // Método C: tecla de volume
+        int code = up ? KeyEvent.KEYCODE_VOLUME_UP : KeyEvent.KEYCODE_VOLUME_DOWN;
+        try {
+            long now = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
+        } catch (Throwable t) { DiagLog.error(c, "volume C", t); }
+        after = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (after != before) { DiagLog.add(c, label + ": " + before + " → " + after + "/" + max + " (método C)"); return; }
+        // Método D: definir o valor direto
+        try {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, before + (up ? 1 : -1))),
+                    AudioManager.FLAG_SHOW_UI);
+        } catch (Throwable t) { DiagLog.error(c, "volume D", t); }
+        after = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        DiagLog.add(c, label + ": " + before + " → " + after + "/" + max
+                + (after != before ? " (método D)" : " — nenhum método mudou o volume"));
     }
 
     @SuppressWarnings("deprecation")
     public static void toggleMute(Context c) {
         AudioManager am = am(c);
         if (am == null) return;
-        if (Build.VERSION.SDK_INT >= 23) {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+        int before = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        boolean mutedBefore = isMuted(c);
+        if (mutedBefore) {
+            // Tirar do mudo
+            try {
+                if (Build.VERSION.SDK_INT >= 23) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+                else am.setStreamMute(AudioManager.STREAM_MUSIC, false);
+            } catch (Throwable t) { DiagLog.error(c, "tirar mudo", t); }
+            if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 && savedVolume > 0) {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, savedVolume, AudioManager.FLAG_SHOW_UI);
+            }
+            mutedLegacy = false;
         } else {
-            mutedLegacy = !mutedLegacy;
-            am.setStreamMute(AudioManager.STREAM_MUSIC, mutedLegacy);
+            savedVolume = before;
+            try {
+                if (Build.VERSION.SDK_INT >= 23) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+                else am.setStreamMute(AudioManager.STREAM_MUSIC, true);
+            } catch (Throwable t) { DiagLog.error(c, "mudo", t); }
+            if (!isMuted(c)) {
+                // Plano B: volume zero (o valor anterior fica guardado para voltar)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_SHOW_UI);
+            }
+            mutedLegacy = true;
         }
+        DiagLog.add(c, "Mudo: " + (mutedBefore ? "desligado" : "ligado") + " (volume " + before + " → "
+                + am.getStreamVolume(AudioManager.STREAM_MUSIC) + ", mudo=" + isMuted(c) + ")");
+    }
+
+    public static boolean isMuted(Context c) {
+        AudioManager am = am(c);
+        if (am == null) return false;
+        if (Build.VERSION.SDK_INT >= 23 && am.isStreamMute(AudioManager.STREAM_MUSIC)) return true;
+        return mutedLegacy && am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
     }
 
     /**

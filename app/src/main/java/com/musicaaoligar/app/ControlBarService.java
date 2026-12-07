@@ -29,6 +29,7 @@ public class ControlBarService extends Service {
     private LinearLayout bar;
     private LinearLayout controls;
     private TextView toggle;
+    private TextView volLabel;
     private WindowManager.LayoutParams params;
     private boolean collapsed = false;
     private BroadcastReceiver wakeReceiver;
@@ -149,9 +150,15 @@ public class ControlBarService extends Service {
         controls.addView(btn("▶", new View.OnClickListener() { public void onClick(View v) { Media.play(ControlBarService.this); } }));
         controls.addView(btn("⏸", new View.OnClickListener() { public void onClick(View v) { Media.pause(ControlBarService.this); } }));
         controls.addView(btn("⏭", new View.OnClickListener() { public void onClick(View v) { Media.next(ControlBarService.this); } }));
-        controls.addView(btn("🔇", new View.OnClickListener() { public void onClick(View v) { Media.toggleMute(ControlBarService.this); } }));
-        controls.addView(btn("🔉", new View.OnClickListener() { public void onClick(View v) { Media.volumeDown(ControlBarService.this); } }));
-        controls.addView(btn("🔊", new View.OnClickListener() { public void onClick(View v) { Media.volumeUp(ControlBarService.this); } }));
+        controls.addView(btn("🔇", new View.OnClickListener() { public void onClick(View v) { Media.toggleMute(ControlBarService.this); refreshVolume(); } }));
+        controls.addView(btn("🔉", new View.OnClickListener() { public void onClick(View v) { Media.volumeDown(ControlBarService.this); refreshVolume(); } }));
+        volLabel = new TextView(this);
+        volLabel.setTextColor(Color.WHITE);
+        volLabel.setTextSize(18);
+        volLabel.setGravity(Gravity.CENTER);
+        volLabel.setMinWidth(dp(56));
+        controls.addView(volLabel);
+        controls.addView(btn("🔊", new View.OnClickListener() { public void onClick(View v) { Media.volumeUp(ControlBarService.this); refreshVolume(); } }));
         bar.addView(controls, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         toggle = btn("▾", new View.OnClickListener() { public void onClick(View v) { setCollapsed(!collapsed); } });
@@ -168,6 +175,19 @@ public class ControlBarService extends Service {
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.BOTTOM | Gravity.END;
         wm.addView(bar, params);
+        refreshVolume();
+    }
+
+    private void refreshVolume() {
+        if (volLabel == null) return;
+        volLabel.setText(Media.isMuted(this) ? "mudo" : (Media.volume(this) + "/" + Media.maxVolume(this)));
+        // Atualiza de novo logo depois, caso o sistema aplique a mudança com atraso
+        volLabel.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (volLabel != null) volLabel.setText(Media.isMuted(ControlBarService.this)
+                        ? "mudo" : (Media.volume(ControlBarService.this) + "/" + Media.maxVolume(ControlBarService.this)));
+            }
+        }, 600);
     }
 
     private void setCollapsed(boolean c) {
@@ -177,6 +197,7 @@ public class ControlBarService extends Service {
         params.width = c ? WindowManager.LayoutParams.WRAP_CONTENT : WindowManager.LayoutParams.MATCH_PARENT;
         bar.setBackgroundColor(c ? Color.argb(160, 20, 20, 20) : Color.argb(210, 20, 20, 20));
         wm.updateViewLayout(bar, params);
+        refreshVolume();
     }
 
     private TextView btn(String label, View.OnClickListener l) {
