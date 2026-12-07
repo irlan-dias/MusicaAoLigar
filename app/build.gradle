@@ -12,8 +12,8 @@ android {
         // targetSdk 28 de propósito: permite que o app ligue o Wi-Fi sozinho
         // (apps com targetSdk 29+ são proibidos pelo Android de fazer isso).
         targetSdk 28
-        versionCode 11
-        versionName "2.1"
+        versionCode 12
+        versionName "2.2"
     }
 
     signingConfigs {
