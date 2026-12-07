@@ -17,6 +17,7 @@ jobs:
       - name: Extrair codigo enviado (projeto.b64)
         if: hashFiles('projeto.b64') != ''
         run: |
+          rm -rf app/src
           base64 -d projeto.b64 | tar -xz
           git rm -q projeto.b64
           git config user.name "github-actions"
