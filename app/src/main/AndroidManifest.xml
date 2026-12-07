@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <queries>
         <package android:name="com.spotify.music" />
@@ -17,26 +13,16 @@
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/ic_media_play"
-        android:label="Música ao Ligar"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+        android:label="Bot Spotify">
 
+        <!-- Ícone principal: roda o bot e fecha na hora -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".QuickPlayActivity"
+            android:name=".BotActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
-            android:icon="@android:drawable/ic_media_play"
-            android:label="Tocar Spotify"
+            android:label="Bot Spotify"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -44,50 +30,36 @@
             </intent-filter>
         </activity>
 
+        <!-- Ícone de ajustes: permissões, calibração e testes -->
         <activity
-            android:name=".HomeProxyActivity"
+            android:name=".SetupActivity"
             android:exported="true"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:label="Música ao Ligar (tela inicial)"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:icon="@android:drawable/ic_menu_preferences"
+            android:label="Bot Spotify - Ajustes"
+            android:theme="@android:style/Theme.Material.Light.DarkActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".BootReceiver"
-            android:exported="true">
+        <!-- Sequência do bot + barra do rodapé -->
+        <service
+            android:name=".BotService"
+            android:exported="false" />
+
+        <!-- Acessibilidade: abre a barra lateral da central e toca nos botões de volume dela -->
+        <service
+            android:name=".GestureService"
+            android:exported="true"
+            android:label="@string/acc_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="android.intent.action.ACC_ON" />
-                <action android:name="com.fyt.boot.ACCON" />
-                <action android:name="com.glsx.boot.ACCON" />
-                <action android:name="com.ts.main.ACC_ON" />
-                <action android:name="com.microntek.acc.on" />
-                <action android:name="com.syu.ms.acc_on" />
-                <action android:name="com.unisoc.acc.on" />
-                <action android:name="android.intent.action.ACTION_ACC_ON" />
-                <action android:name="com.tw.acc.on" />
-                <action android:name="com.android.server.ACC_ON" />
-                <action android:name="autochips.intent.action.QB_POWERON" />
-                <action android:name="android.intent.action.FAST_BOOT_COMPLETED" />
+                <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
-        </receiver>
-
-        <service
-            android:name=".StartupService"
-            android:exported="false" />
-
-        <service
-            android:name=".ControlBarService"
-            android:exported="false" />
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/gesture_service" />
+        </service>
     </application>
 </manifest>

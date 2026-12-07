@@ -1,12 +1,20 @@
-# Música ao Ligar
+# Bot Spotify
 
-App Android que, quando o tablet liga, liga o Wi-Fi, abre o Spotify e começa a tocar.
+App Android para a central multimídia do carro. Ao tocar no ícone **Bot Spotify**:
 
-## Como instalar no tablet
-1. No tablet, abra a página **Releases** deste repositório e baixe `MusicaAoLigar.apk`.
-2. Abra o arquivo baixado. Se o Android pedir, permita **Instalar apps desconhecidos** para o navegador.
-3. Abra o app **Música ao Ligar** e toque nos botões 1 e 2 para dar as permissões.
-4. (Opcional) cole o link de uma playlist do Spotify e toque em **Salvar**.
-5. Toque em **Testar agora**. Depois, reinicie o tablet para conferir.
+1. Liga o Wi-Fi.
+2. Espera 10 segundos.
+3. Abre o Spotify e dá play.
+4. Mostra uma barra no rodapé com ⏮ ▶ ⏸ ⏭ 🔉 🔇 🔊 e ✕ (fecha a barra).
 
-O APK é gerado automaticamente pelo GitHub Actions a cada alteração no código.
+Na primeira vez, o app pede a permissão **Sobrepor a outros apps**.
+
+O APK é gerado automaticamente pelo GitHub Actions e fica na página **Releases**.
+
+## Volume pela barra (Plano B)
+A central não deixa apps mudarem o volume. Por isso, os botões 🔉 🔇 🔊 usam o serviço de
+**Acessibilidade** para abrir a barra lateral da central (arraste da borda direita) e tocar no
+botão de volume dela. Configure uma vez pelo ícone **Bot Spotify - Ajustes**:
+1. Permitir "Sobrepor a outros apps".
+2. Ativar "Bot Spotify" em Acessibilidade.
+3. Calibrar os botões de volume da barra lateral.
