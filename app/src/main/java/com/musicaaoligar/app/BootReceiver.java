@@ -9,13 +9,25 @@ import android.os.Build;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (Prefs.showBar(context)) ControlBarService.start(context);
-        if (!Prefs.isEnabled(context)) return;
-        Intent service = new Intent(context, StartupService.class);
-        if (Build.VERSION.SDK_INT >= 26) {
-            context.startForegroundService(service);
-        } else {
-            context.startService(service);
+        DiagLog.add(context, "Tablet ligou (" + intent.getAction() + ")");
+        try {
+            if (Prefs.showBar(context)) ControlBarService.start(context);
+        } catch (Throwable t) {
+            DiagLog.error(context, "iniciar barra no boot", t);
+        }
+        if (!Prefs.isEnabled(context)) {
+            DiagLog.add(context, "Música ao ligar está desativada");
+            return;
+        }
+        try {
+            Intent service = new Intent(context, StartupService.class);
+            if (Build.VERSION.SDK_INT >= 26) {
+                context.startForegroundService(service);
+            } else {
+                context.startService(service);
+            }
+        } catch (Throwable t) {
+            DiagLog.error(context, "iniciar serviço no boot", t);
         }
     }
 }

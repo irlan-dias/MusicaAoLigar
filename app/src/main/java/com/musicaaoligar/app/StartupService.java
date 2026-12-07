@@ -28,7 +28,13 @@ public class StartupService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(NOTIF_ID, notification(this, CHANNEL, "Preparando a música..."));
+        DiagLog.installCrashHandler(this);
+        DiagLog.add(this, "Serviço da música iniciado (Android " + Build.VERSION.RELEASE + ", API " + Build.VERSION.SDK_INT + ")");
+        try {
+            startForeground(NOTIF_ID, notification(this, CHANNEL, "Preparando a música..."));
+        } catch (Throwable t) {
+            DiagLog.error(this, "startForeground", t);
+        }
         final boolean skipBootDelay = intent != null && intent.getBooleanExtra(EXTRA_SKIP_BOOT_DELAY, false);
         if (!running) {
             running = true;
@@ -36,6 +42,8 @@ public class StartupService extends Service {
                 @Override public void run() {
                     try {
                         doWork(skipBootDelay);
+                    } catch (Throwable t) {
+                        DiagLog.error(StartupService.this, "sequência", t);
                     } finally {
                         running = false;
                         stopForeground(true);
@@ -53,6 +61,7 @@ public class StartupService extends Service {
         // 1) Esperar depois de ligar o tablet
         if (!skipBootDelay) {
             update("Aguardando o tablet terminar de ligar...");
+            DiagLog.add(ctx, "Esperando " + Prefs.bootDelay(ctx) + " s após ligar");
             SystemClock.sleep(Prefs.bootDelay(ctx) * 1000L);
         }
 
@@ -60,16 +69,29 @@ public class StartupService extends Service {
         update("Ligando o Wi-Fi...");
         try {
             WifiManager wm = (WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
-            if (wm != null && !wm.isWifiEnabled()) wm.setWifiEnabled(true);
-        } catch (Exception ignored) { }
+            if (wm == null) {
+                DiagLog.add(ctx, "Wi-Fi: serviço indisponível");
+            } else if (wm.isWifiEnabled()) {
+                DiagLog.add(ctx, "Wi-Fi já estava ligado");
+            } else {
+                boolean ok = wm.setWifiEnabled(true);
+                DiagLog.add(ctx, "Ligar Wi-Fi: " + (ok ? "OK" : "o Android recusou"));
+            }
+        } catch (Throwable t) {
+            DiagLog.error(ctx, "Wi-Fi", t);
+        }
 
         // 3) Esperar 10 s depois de ligar o Wi-Fi e seguir, conectado ou não
         update("Aguardando...");
+        DiagLog.add(ctx, "Esperando " + Prefs.wifiDelay(ctx) + " s após o Wi-Fi");
         SystemClock.sleep(Prefs.wifiDelay(ctx) * 1000L);
 
         // 4) Abrir o Spotify por cima do que estiver na tela
         update("Abrindo o Spotify...");
+        boolean overlay = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(ctx);
+        DiagLog.add(ctx, "Permissão abrir sobre outros apps: " + (overlay ? "SIM" : "NÃO (o Android pode bloquear a abertura do Spotify)"));
         if (!openSpotify(ctx)) {
+            DiagLog.add(ctx, "Não consegui abrir o Spotify (não encontrado ou bloqueado)");
             update("Spotify não encontrado neste tablet.");
             SystemClock.sleep(5000);
             return;
@@ -79,9 +101,15 @@ public class StartupService extends Service {
         update("Dando play...");
         for (int i = 0; i < 5; i++) {
             SystemClock.sleep(i == 0 ? 6000 : 4000);
-            if (Media.isPlaying(ctx)) break;
+            if (Media.isPlaying(ctx)) {
+                DiagLog.add(ctx, "Música tocando ✅");
+                return;
+            }
+            DiagLog.add(ctx, "Enviando play (tentativa " + (i + 1) + ")");
             Media.play(ctx);
         }
+        SystemClock.sleep(3000);
+        DiagLog.add(ctx, Media.isPlaying(ctx) ? "Música tocando ✅" : "Depois de 5 tentativas, nada está tocando");
     }
 
     private static boolean isOnline(Context ctx) {
@@ -103,16 +131,24 @@ public class StartupService extends Service {
                 view.setPackage(Media.SPOTIFY);
                 view.addFlags(flags);
                 ctx.startActivity(view);
+                DiagLog.add(ctx, "Abrindo a playlist no Spotify");
                 return true;
-            } catch (Exception ignored) { }
+            } catch (Throwable t) {
+                DiagLog.error(ctx, "abrir playlist", t);
+            }
         }
         Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(Media.SPOTIFY);
-        if (launch == null) return false;
+        if (launch == null) {
+            DiagLog.add(ctx, "Spotify não está instalado (pacote com.spotify.music)");
+            return false;
+        }
         launch.addFlags(flags);
         try {
             ctx.startActivity(launch);
+            DiagLog.add(ctx, "Comando para abrir o Spotify enviado");
             return true;
-        } catch (Exception e) {
+        } catch (Throwable t) {
+            DiagLog.error(ctx, "abrir Spotify", t);
             return false;
         }
     }

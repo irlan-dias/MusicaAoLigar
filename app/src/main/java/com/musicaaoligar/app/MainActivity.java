@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.graphics.Typeface;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
@@ -25,10 +27,19 @@ public class MainActivity extends Activity {
     private EditText playlist;
     private EditText bootDelay;
     private EditText wifiDelay;
+    private TextView logView;
+    private final Handler handler = new Handler();
+    private final Runnable refresher = new Runnable() {
+        @Override public void run() {
+            if (logView != null) logView.setText(DiagLog.get(MainActivity.this));
+            handler.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        DiagLog.installCrashHandler(this);
         int pad = dp(20);
 
         LinearLayout root = new LinearLayout(this);
@@ -88,10 +99,34 @@ public class MainActivity extends Activity {
         root.addView(button("Testar agora (sem a espera inicial)", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 save();
-                Intent s = new Intent(MainActivity.this, StartupService.class)
-                        .putExtra(StartupService.EXTRA_SKIP_BOOT_DELAY, true);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+                DiagLog.add(MainActivity.this, "--- Botão Testar agora ---");
+                try {
+                    Intent s = new Intent(MainActivity.this, StartupService.class)
+                            .putExtra(StartupService.EXTRA_SKIP_BOOT_DELAY, true);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+                } catch (Throwable t) {
+                    DiagLog.error(MainActivity.this, "iniciar teste", t);
+                }
                 Toast.makeText(MainActivity.this, "Testando... aguarde uns 20 segundos", Toast.LENGTH_LONG).show();
+            }
+        }));
+
+        TextView logTitle = new TextView(this);
+        logTitle.setText("Registro (tire um print desta parte se algo falhar):");
+        logTitle.setTextSize(16);
+        logTitle.setPadding(0, dp(20), 0, dp(6));
+        root.addView(logTitle);
+        logView = new TextView(this);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setTextSize(12);
+        logView.setTextIsSelectable(true);
+        logView.setBackgroundColor(0xFFEEEEEE);
+        logView.setPadding(dp(8), dp(8), dp(8), dp(8));
+        root.addView(logView);
+        root.addView(button("Limpar registro", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                DiagLog.clear(MainActivity.this);
+                logView.setText("");
             }
         }));
 
@@ -104,14 +139,27 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshStatus();
-        if (Prefs.showBar(this) && overlayOk()) ControlBarService.start(this);
+        try {
+            if (Prefs.showBar(this) && overlayOk()) ControlBarService.start(this);
+        } catch (Throwable t) {
+            DiagLog.error(this, "iniciar barra", t);
+        }
+        handler.post(refresher);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(refresher);
+        super.onPause();
     }
 
     private void save() {
         Prefs.save(this, enabled.isChecked(), showBar.isChecked(), playlist.getText().toString(),
                 parse(bootDelay, 30), parse(wifiDelay, 10));
         if (showBar.isChecked()) {
-            if (overlayOk()) ControlBarService.start(this);
+            if (overlayOk()) {
+                try { ControlBarService.start(this); } catch (Throwable t) { DiagLog.error(this, "iniciar barra", t); }
+            }
             else Toast.makeText(this, "Faça o passo 1 para a barra aparecer", Toast.LENGTH_LONG).show();
         } else {
             ControlBarService.stop(this);

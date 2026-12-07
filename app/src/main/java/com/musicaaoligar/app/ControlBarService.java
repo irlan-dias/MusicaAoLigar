@@ -41,13 +41,25 @@ public class ControlBarService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(NOTIF_ID, StartupService.notification(this, CHANNEL, "Barra de controle do som ativa"));
+        DiagLog.installCrashHandler(this);
+        try {
+            startForeground(NOTIF_ID, StartupService.notification(this, CHANNEL, "Barra de controle do som ativa"));
+        } catch (Throwable t) {
+            DiagLog.error(this, "barra startForeground", t);
+        }
         if (bar == null) {
             if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                DiagLog.add(this, "Barra: sem permissão de abrir sobre outros apps");
                 stopSelf();
                 return START_NOT_STICKY;
             }
-            showBar();
+            try {
+                showBar();
+                DiagLog.add(this, "Barra de controle exibida ✅");
+            } catch (Throwable t) {
+                DiagLog.error(this, "mostrar barra", t);
+                bar = null;
+            }
         }
         return START_STICKY;
     }

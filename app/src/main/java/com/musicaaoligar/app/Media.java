@@ -67,7 +67,9 @@ public final class Media {
                 am.dispatchMediaKeyEvent(down);
                 am.dispatchMediaKeyEvent(up);
             }
-        } catch (Exception ignored) { }
+        } catch (Throwable t) {
+            DiagLog.error(c, "tecla de mídia", t);
+        }
         if (alsoSpotify) {
             try {
                 c.sendBroadcast(new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(SPOTIFY)
