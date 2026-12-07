@@ -1,41 +1,53 @@
 package com.musicaaoligar.app;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.widget.Toast;
 
-/** Ícone "Bot Spotify": inicia o bot e fecha na hora, sem mostrar tela. */
+/**
+ * O bot: liga o Wi-Fi, abre o Spotify na hora e pede o play.
+ * Não mostra nenhuma tela: abre, executa e fecha.
+ */
 public class BotActivity extends Activity {
+    static final String SPOTIFY = "com.spotify.music";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        run(this);
+        finish();
+        overridePendingTransition(0, 0);
+    }
 
-        // A barra do rodapé e a abertura do Spotify precisam desta permissão (só na 1ª vez)
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Ative \"Sobrepor a outros apps\" para o Bot Spotify e toque no ícone de novo",
-                    Toast.LENGTH_LONG).show();
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + getPackageName())));
-            } catch (Exception e) {
-                startActivity(new Intent(Settings.ACTION_SETTINGS));
-            }
-            finish();
+    static void run(Context c) {
+        // 1) Ligar o Wi-Fi
+        try {
+            WifiManager w = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (w != null && !w.isWifiEnabled()) w.setWifiEnabled(true);
+        } catch (Exception ignored) { }
+
+        // 2) Abrir o Spotify na hora
+        Intent spotify = c.getPackageManager().getLaunchIntentForPackage(SPOTIFY);
+        if (spotify == null) {
+            Toast.makeText(c, "Spotify não está instalado.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        spotify.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        try {
+            c.startActivity(spotify);
+        } catch (Exception e) {
+            Toast.makeText(c, "Não consegui abrir o Spotify.", Toast.LENGTH_LONG).show();
             return;
         }
 
-        Intent run = new Intent(this, BotService.class).setAction(BotService.ACTION_RUN);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(run); else startService(run);
-        if (GestureService.instance == null && !Prefs.accHintShown(this)) {
-            Prefs.setAccHintShown(this);
-            Toast.makeText(this, "Dica: para o volume da barra funcionar, abra \"Bot Spotify - Ajustes\"",
-                    Toast.LENGTH_LONG).show();
-        }
-        finish();
-        overridePendingTransition(0, 0);
+        // 3) Dar play (o serviço espera o Spotify carregar)
+        try {
+            Intent play = new Intent(c, PlayService.class);
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(play); else c.startService(play);
+        } catch (Exception ignored) { }
     }
 }

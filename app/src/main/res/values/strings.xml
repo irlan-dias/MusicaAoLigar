@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="acc_label">Bot Spotify</string>
-    <string name="acc_desc">Permite que o Bot Spotify abra a barra lateral da central e toque nos botões de volume dela quando você usa os botões 🔉 🔇 🔊 da barra do rodapé. O app não lê nem guarda o conteúdo da tela.</string>
-</resources>

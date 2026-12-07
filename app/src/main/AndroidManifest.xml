@@ -4,9 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Só funciona se concedida via ADB: permite o app ligar a própria acessibilidade -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <package android:name="com.spotify.music" />
@@ -17,7 +15,7 @@
         android:icon="@android:drawable/ic_media_play"
         android:label="Bot Spotify">
 
-        <!-- Ícone principal: roda o bot e fecha na hora -->
+        <!-- Ícone: liga o Wi-Fi, abre o Spotify, dá play e fecha. Sem tela. -->
         <activity
             android:name=".BotActivity"
             android:exported="true"
@@ -32,36 +30,23 @@
             </intent-filter>
         </activity>
 
-        <!-- Ícone de ajustes: permissões, calibração e testes -->
-        <activity
-            android:name=".SetupActivity"
-            android:exported="true"
-            android:icon="@android:drawable/ic_menu_preferences"
-            android:label="Bot Spotify - Ajustes"
-            android:theme="@android:style/Theme.Material.Light.DarkActionBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <!-- Sequência do bot + barra do rodapé -->
+        <!-- Dá play alguns segundos depois de o Spotify abrir -->
         <service
-            android:name=".BotService"
+            android:name=".PlayService"
             android:exported="false" />
 
-        <!-- Acessibilidade: abre a barra lateral da central e toca nos botões de volume dela -->
-        <service
-            android:name=".GestureService"
-            android:exported="true"
-            android:label="@string/acc_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <!-- Tentativa extra: se a central avisar que ligou, roda o bot -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.ACC_ON" />
+                <action android:name="com.fyt.boot.ACCON" />
+                <action android:name="com.glsx.boot.ACCON" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/gesture_service" />
-        </service>
+        </receiver>
     </application>
 </manifest>
