@@ -45,7 +45,11 @@ public class ControlBarService extends Service {
             "com.microntek.acc.on",
             "com.syu.ms.acc_on",
             "com.unisoc.acc.on",
-            "android.intent.action.ACTION_ACC_ON"
+            "android.intent.action.ACTION_ACC_ON",
+            "com.tw.acc.on",
+            "com.android.server.ACC_ON",
+            "autochips.intent.action.QB_POWERON",
+            "android.intent.action.FAST_BOOT_COMPLETED"
     };
 
     /** Inicia a sequência da música, no máximo uma vez a cada 2 minutos. */
@@ -81,8 +85,12 @@ public class ControlBarService extends Service {
         }
     }
 
-    public static void start(Context c) {
-        Intent i = new Intent(c, ControlBarService.class);
+    static final String EXTRA_FROM_APP = "fromApp";
+
+    public static void start(Context c) { start(c, false); }
+
+    public static void start(Context c, boolean fromApp) {
+        Intent i = new Intent(c, ControlBarService.class).putExtra(EXTRA_FROM_APP, fromApp);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
 
@@ -98,7 +106,15 @@ public class ControlBarService extends Service {
         } catch (Throwable t) {
             DiagLog.error(this, "barra startForeground", t);
         }
+        boolean firstStart = wakeReceiver == null;
         registerWake();
+        // A central fecha o app ao desligar o carro. Quando ela acorda, o Android
+        // reabre este serviço sozinho (intent nulo): isso significa "carro ligou".
+        if (intent == null) {
+            triggerFromWake(this, "app reaberto pelo sistema ao acordar");
+        } else if (firstStart && !intent.getBooleanExtra(EXTRA_FROM_APP, false)) {
+            triggerFromWake(this, "serviço iniciado sem abrir o app");
+        }
         if (!Prefs.showBar(this)) return START_STICKY;
         if (bar == null) {
             if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {

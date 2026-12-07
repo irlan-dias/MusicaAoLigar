@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshStatus();
         try {
-            ControlBarService.start(this);
+            ControlBarService.start(this, true);
         } catch (Throwable t) {
             DiagLog.error(this, "iniciar serviço permanente", t);
         }
@@ -158,12 +158,12 @@ public class MainActivity extends Activity {
                 parse(bootDelay, 30), parse(wifiDelay, 10));
         if (showBar.isChecked()) {
             if (overlayOk()) {
-                try { ControlBarService.start(this); } catch (Throwable t) { DiagLog.error(this, "iniciar barra", t); }
+                try { ControlBarService.start(this, true); } catch (Throwable t) { DiagLog.error(this, "iniciar barra", t); }
             }
             else Toast.makeText(this, "Faça o passo 1 para a barra aparecer", Toast.LENGTH_LONG).show();
         } else {
             ControlBarService.stop(this);
-            try { ControlBarService.start(this); } catch (Throwable t) { DiagLog.error(this, "reiniciar serviço", t); }
+            try { ControlBarService.start(this, true); } catch (Throwable t) { DiagLog.error(this, "reiniciar serviço", t); }
         }
     }
 
