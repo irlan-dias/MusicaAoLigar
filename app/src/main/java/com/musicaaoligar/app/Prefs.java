@@ -21,6 +21,10 @@ public final class Prefs {
     /** Espera depois de ligar o Wi-Fi, antes de abrir o Spotify. */
     public static int wifiDelay(Context c) { return sp(c).getInt("wifiDelay", 10); }
 
+    /** Canal de volume que o volante mexe (descoberto no diagnóstico); -1 = desconhecido. */
+    public static int volStream(Context c) { return sp(c).getInt("volStream", -1); }
+    public static void setVolStream(Context c, int stream) { sp(c).edit().putInt("volStream", stream).apply(); }
+
     public static void save(Context c, boolean enabled, boolean showBar, String playlist,
                             int bootDelay, int wifiDelay) {
         sp(c).edit()

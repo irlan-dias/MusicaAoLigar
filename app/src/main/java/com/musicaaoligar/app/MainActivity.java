@@ -114,6 +114,13 @@ public class MainActivity extends Activity {
             }
         }));
 
+        root.addView(button("Diagnóstico do volume (toque e use o volume do VOLANTE por 20 s)", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Toast.makeText(MainActivity.this, "Agora aperte volume + e − no volante algumas vezes (20 s)", Toast.LENGTH_LONG).show();
+                Media.diagnoseVolume(MainActivity.this);
+            }
+        }));
+
         TextView logTitle = new TextView(this);
         logTitle.setText("Registro (tire um print desta parte se algo falhar):");
         logTitle.setTextSize(16);
