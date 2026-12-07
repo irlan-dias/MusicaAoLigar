@@ -29,7 +29,7 @@ public class BotService extends Service {
     static final String ACTION_RUN = "run";
     static final String ACTION_STOP = "stop";
     private static final String CHANNEL = "bot_spotify";
-    private static final int WIFI_WAIT_MS = 10_000;
+    private static final int WIFI_WAIT_MS = 0;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WindowManager wm;
@@ -67,10 +67,10 @@ public class BotService extends Service {
             WifiManager w = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (w != null && !w.isWifiEnabled()) w.setWifiEnabled(true);
         } catch (Exception ignored) { }
-        toast("Wi-Fi ligado. Abrindo o Spotify em 10 segundos...");
+        toast("Wi-Fi ligado. Abrindo o Spotify...");
 
-        // 2) Esperar 10 segundos
-        SystemClock.sleep(WIFI_WAIT_MS);
+        // 2) Sem espera: abre o Spotify na hora
+        if (WIFI_WAIT_MS > 0) SystemClock.sleep(WIFI_WAIT_MS);
 
         // 3) Abrir o Spotify
         Intent spotify = getPackageManager().getLaunchIntentForPackage(Media.SPOTIFY);
