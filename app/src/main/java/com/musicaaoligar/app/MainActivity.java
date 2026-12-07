@@ -69,6 +69,9 @@ public class MainActivity extends Activity {
         root.addView(button("2. Liberar da economia de bateria", new View.OnClickListener() {
             @Override public void onClick(View v) { askBattery(); }
         }));
+        root.addView(button("3. Escolher \"Música ao Ligar\" como tela inicial (detecta quando o carro liga)", new View.OnClickListener() {
+            @Override public void onClick(View v) { askHome(); }
+        }));
 
         enabled = check("Tocar música ao ligar o tablet", Prefs.isEnabled(this));
         root.addView(enabled);
@@ -186,7 +189,35 @@ public class MainActivity extends Activity {
         status.setText(
                 (overlayOk() ? "✅" : "❌") + " Abrir sobre outros apps\n"
                 + (batteryOk() ? "✅" : "❌") + " Livre da economia de bateria\n"
-                + (spotify ? "✅" : "❌") + " Spotify instalado");
+                + (spotify ? "✅" : "❌") + " Spotify instalado\n"
+                + (HomeProxyActivity.isDefaultHome(this) ? "✅" : "❌") + " Tela inicial = Música ao Ligar"
+                + "\n     (depois abre: " + launcherName() + ")");
+    }
+
+    private String launcherName() {
+        try {
+            android.content.ComponentName cn = HomeProxyActivity.realLauncher(this);
+            if (cn == null) return "nenhuma encontrada";
+            return getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(cn.getPackageName(), 0)) + "";
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    private void askHome() {
+        Toast.makeText(this, "Escolha \"Música ao Ligar (tela inicial)\" como padrão", Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        } catch (Throwable t) {
+            try {
+                Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(Intent.createChooser(i, "Tela inicial"));
+            } catch (Throwable t2) {
+                DiagLog.error(this, "abrir escolha de tela inicial", t2);
+            }
+        }
     }
 
     private void askOverlay() {
