@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.musicaaoligar.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.musicaaoligar.app"
+        minSdk 21
+        // targetSdk 28 de propósito: permite que o app ligue o Wi-Fi sozinho
+        // (apps com targetSdk 29+ são proibidos pelo Android de fazer isso).
+        targetSdk 28
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
