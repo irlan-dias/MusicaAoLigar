@@ -133,6 +133,11 @@ public class MainActivity extends Activity {
             }
         }));
 
+        // Espaço livre no fim para a barra do rodapé não cobrir os botões
+        View spacer = new View(this);
+        spacer.setMinimumHeight(dp(160));
+        root.addView(spacer);
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
