@@ -36,6 +36,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.ACC_ON" />
+                <action android:name="com.fyt.boot.ACCON" />
+                <action android:name="com.glsx.boot.ACCON" />
+                <action android:name="com.ts.main.ACC_ON" />
+                <action android:name="com.microntek.acc.on" />
+                <action android:name="com.syu.ms.acc_on" />
+                <action android:name="com.unisoc.acc.on" />
+                <action android:name="android.intent.action.ACTION_ACC_ON" />
             </intent-filter>
         </receiver>
 

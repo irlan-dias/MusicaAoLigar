@@ -140,9 +140,9 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshStatus();
         try {
-            if (Prefs.showBar(this) && overlayOk()) ControlBarService.start(this);
+            ControlBarService.start(this);
         } catch (Throwable t) {
-            DiagLog.error(this, "iniciar barra", t);
+            DiagLog.error(this, "iniciar serviço permanente", t);
         }
         handler.post(refresher);
     }
@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
             else Toast.makeText(this, "Faça o passo 1 para a barra aparecer", Toast.LENGTH_LONG).show();
         } else {
             ControlBarService.stop(this);
+            try { ControlBarService.start(this); } catch (Throwable t) { DiagLog.error(this, "reiniciar serviço", t); }
         }
     }
 

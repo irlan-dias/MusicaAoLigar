@@ -1,6 +1,8 @@
 package com.musicaaoligar.app;
 
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -29,6 +31,55 @@ public class ControlBarService extends Service {
     private TextView toggle;
     private WindowManager.LayoutParams params;
     private boolean collapsed = false;
+    private BroadcastReceiver wakeReceiver;
+    private static long lastTrigger = 0;
+
+    /** Ações que centrais multimídia enviam quando o carro liga (ACC) ou a tela acorda. */
+    static final String[] WAKE_ACTIONS = {
+            Intent.ACTION_SCREEN_ON,
+            Intent.ACTION_USER_PRESENT,
+            "android.intent.action.ACC_ON",
+            "com.fyt.boot.ACCON",
+            "com.glsx.boot.ACCON",
+            "com.ts.main.ACC_ON",
+            "com.microntek.acc.on",
+            "com.syu.ms.acc_on",
+            "com.unisoc.acc.on",
+            "android.intent.action.ACTION_ACC_ON"
+    };
+
+    /** Inicia a sequência da música, no máximo uma vez a cada 2 minutos. */
+    static void triggerFromWake(Context c, String why) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastTrigger < 120_000) return;
+        lastTrigger = now;
+        DiagLog.add(c, "Central acordou (" + why + ")");
+        if (!Prefs.isEnabled(c)) return;
+        try {
+            Intent s = new Intent(c, StartupService.class);
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s); else c.startService(s);
+        } catch (Throwable t) {
+            DiagLog.error(c, "iniciar ao acordar", t);
+        }
+    }
+
+    private void registerWake() {
+        if (wakeReceiver != null) return;
+        wakeReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                triggerFromWake(c, i.getAction());
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        for (String a : WAKE_ACTIONS) f.addAction(a);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeReceiver, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(wakeReceiver, f);
+            DiagLog.add(this, "Aguardando a central acordar (tela/ACC)");
+        } catch (Throwable t) {
+            DiagLog.error(this, "registrar acordar", t);
+        }
+    }
 
     public static void start(Context c) {
         Intent i = new Intent(c, ControlBarService.class);
@@ -47,11 +98,12 @@ public class ControlBarService extends Service {
         } catch (Throwable t) {
             DiagLog.error(this, "barra startForeground", t);
         }
+        registerWake();
+        if (!Prefs.showBar(this)) return START_STICKY;
         if (bar == null) {
             if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
                 DiagLog.add(this, "Barra: sem permissão de abrir sobre outros apps");
-                stopSelf();
-                return START_NOT_STICKY;
+                return START_STICKY;
             }
             try {
                 showBar();
@@ -133,6 +185,10 @@ public class ControlBarService extends Service {
 
     @Override
     public void onDestroy() {
+        if (wakeReceiver != null) {
+            try { unregisterReceiver(wakeReceiver); } catch (Exception ignored) { }
+            wakeReceiver = null;
+        }
         if (wm != null && bar != null) {
             try { wm.removeView(bar); } catch (Exception ignored) { }
         }
