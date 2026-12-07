@@ -30,6 +30,21 @@
         </activity>
 
         <activity
+            android:name=".QuickPlayActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:icon="@android:drawable/ic_media_play"
+            android:label="Tocar Spotify"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".HomeProxyActivity"
             android:exported="true"
             android:excludeFromRecents="true"
