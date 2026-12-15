@@ -1,5 +1,7 @@
 package br.com.identidadeoffroad.launcher
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -20,6 +22,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -43,6 +46,7 @@ class MainActivity : Activity() {
     private var controller: MediaController? = null
     private var sessions: MediaSessionManager? = null
     private var startupRunning = false
+    private var logoSpin: ObjectAnimator? = null
 
     private lateinit var title: TextView
     private lateinit var artist: TextView
@@ -75,6 +79,15 @@ class MainActivity : Activity() {
             if (!MediaListener.isAllowed(this)) openListenerSettings() else Apps.launchPackage(this, SPOTIFY)
         }
         introBox.setOnClickListener { finishIntro() } // tocar na tela pula a abertura
+
+        // logo ao lado da hora girando 360° no próprio eixo (como uma moeda)
+        val logo = findViewById<View>(R.id.logo)
+        logo.cameraDistance = 12000f * resources.displayMetrics.density
+        logoSpin = ObjectAnimator.ofFloat(logo, View.ROTATION_Y, 0f, 360f).apply {
+            duration = 6000
+            interpolator = LinearInterpolator()
+            repeatCount = ValueAnimator.INFINITE
+        }
     }
 
     override fun onResume() {
@@ -83,12 +96,14 @@ class MainActivity : Activity() {
         VolumeBar.bind(this)
         connectMedia()
         ui.post(ticker)
+        logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
         if (App.startupPending && !startupRunning) runStartup()
     }
 
     override fun onPause() {
         super.onPause()
         ui.removeCallbacks(ticker)
+        logoSpin?.pause()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -322,6 +337,7 @@ class MainActivity : Activity() {
         controller?.unregisterCallback(callback)
         sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
         ui.removeCallbacksAndMessages(null)
+        logoSpin?.cancel()
         super.onDestroy()
     }
 }
