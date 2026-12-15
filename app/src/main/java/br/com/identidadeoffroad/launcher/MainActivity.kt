@@ -1,0 +1,327 @@
+package br.com.identidadeoffroad.launcher
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.VideoView
+
+class MainActivity : Activity() {
+
+    companion object {
+        const val SPOTIFY = "com.spotify.music"
+        private val DOCK_FIXED = listOf(
+            Triple("Spotify", R.drawable.ic_music, SPOTIFY),
+            Triple("Google Maps", R.drawable.ic_map, "com.google.android.apps.maps"),
+            Triple("Bluetooth", R.drawable.ic_bluetooth, "#bluetooth")
+        )
+    }
+
+    private val ui = Handler(Looper.getMainLooper())
+    private var controller: MediaController? = null
+    private var sessions: MediaSessionManager? = null
+    private var startupRunning = false
+
+    private lateinit var title: TextView
+    private lateinit var artist: TextView
+    private lateinit var tag: TextView
+    private lateinit var art: ImageView
+    private lateinit var progress: ProgressBar
+    private lateinit var playPause: ImageButton
+    private lateinit var introBox: FrameLayout
+    private lateinit var intro: VideoView
+
+    // ---------------------------------------------------------------- ciclo de vida
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        title = findViewById(R.id.title)
+        artist = findViewById(R.id.artist)
+        tag = findViewById(R.id.tag)
+        art = findViewById(R.id.art)
+        progress = findViewById(R.id.progress)
+        playPause = findViewById(R.id.playPause)
+        introBox = findViewById(R.id.introBox)
+        intro = findViewById(R.id.intro)
+
+        VolumeBar.bind(this)
+        findViewById<View>(R.id.prev).setOnClickListener { controller?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+        findViewById<View>(R.id.next).setOnClickListener { controller?.transportControls?.skipToNext() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
+        playPause.setOnClickListener { togglePlay() }
+        findViewById<View>(R.id.player).setOnClickListener {
+            if (!MediaListener.isAllowed(this)) openListenerSettings() else Apps.launchPackage(this, SPOTIFY)
+        }
+        introBox.setOnClickListener { finishIntro() } // tocar na tela pula a abertura
+    }
+
+    override fun onResume() {
+        super.onResume()
+        buildDock()
+        VolumeBar.bind(this)
+        connectMedia()
+        ui.post(ticker)
+        if (App.startupPending && !startupRunning) runStartup()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ui.removeCallbacks(ticker)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        // botão "casinha" na própria tela inicial: não faz nada além de fechar a gaveta, se houver
+    }
+
+    @Deprecated("Tela inicial não tem para onde voltar")
+    override fun onBackPressed() {
+        if (introBox.visibility == View.VISIBLE) finishIntro()
+    }
+
+    // ---------------------------------------------------------------- ao ligar a central
+
+    /** Abertura em tela cheia -> liga o Wi-Fi -> mostra a tela inicial -> dá play no Spotify. */
+    private fun runStartup() {
+        App.startupPending = false
+        startupRunning = true
+        enableWifi()
+        introBox.visibility = View.VISIBLE
+        intro.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.abertura}"))
+        intro.setOnPreparedListener { mp -> mp.setVolume(0f, 0f); intro.start() }
+        intro.setOnCompletionListener { finishIntro() }
+        intro.setOnErrorListener { _, _, _ -> finishIntro(); true }
+        ui.postDelayed({ finishIntro() }, 15_000) // segurança: nunca fica preso na abertura
+    }
+
+    private fun finishIntro() {
+        if (introBox.visibility != View.VISIBLE) return
+        intro.stopPlayback()
+        introBox.visibility = View.GONE
+        waitForInternetThenPlay(0)
+    }
+
+    private fun enableWifi() {
+        try {
+            @Suppress("DEPRECATION")
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            if (!wm.isWifiEnabled) wm.isWifiEnabled = true
+        } catch (_: Throwable) { }
+    }
+
+    private fun online(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        return cm.activeNetworkInfo?.isConnected == true
+    }
+
+    /** Espera até 20 s pela internet e então toca; se não vier, tenta tocar mesmo assim. */
+    private fun waitForInternetThenPlay(tries: Int) {
+        if (online() || tries >= 20) {
+            autoPlaySpotify()
+        } else {
+            ui.postDelayed({ waitForInternetThenPlay(tries + 1) }, 1000)
+        }
+    }
+
+    private fun autoPlaySpotify() {
+        connectMedia()
+        val c = controller
+        if (c != null && c.packageName == SPOTIFY) {
+            c.transportControls.play()
+            startupRunning = false
+            return
+        }
+        // Spotify ainda não está aberto: abre, dá play e volta para a tela inicial
+        if (Apps.launchPackage(this, SPOTIFY)) {
+            ui.postDelayed({
+                mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                ui.postDelayed({
+                    startActivity(Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startupRunning = false
+                }, 2500)
+            }, 5000)
+        } else startupRunning = false
+    }
+
+    // ---------------------------------------------------------------- dock
+
+    private fun buildDock() {
+        val dock = findViewById<LinearLayout>(R.id.dock)
+        dock.removeAllViews()
+        val red = getColor(R.color.red)
+        for ((label, icon, target) in DOCK_FIXED) {
+            addDockItem(dock, label) { iv ->
+                // ícone original do app instalado; se não houver (ou for o Bluetooth), usa o ícone vermelho
+                val original = if (target.startsWith("#")) null
+                    else try { packageManager.getApplicationIcon(target) } catch (_: Throwable) { null }
+                if (original != null) iv.setImageDrawable(original)
+                else { iv.setImageResource(icon); iv.setColorFilter(red) }
+            }.setOnClickListener {
+                if (target == "#bluetooth") startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                else if (!Apps.launchPackage(this, target)) android.widget.Toast.makeText(this,
+                    getString(R.string.not_installed, label), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        val pinned = Apps.pinned(this)
+        if (pinned.isNotEmpty()) {
+            val all = Apps.list(this).associateBy { it.key }
+            for (k in pinned) {
+                val e = all[k] ?: continue
+                addDockItem(dock, e.label) { iv -> iv.setImageDrawable(e.icon) }.setOnClickListener { Apps.launch(this, e) }
+            }
+        }
+        addDockItem(dock, getString(R.string.all_apps)) { iv -> iv.setImageResource(R.drawable.ic_apps); iv.setColorFilter(red) }
+            .setOnClickListener { startActivity(Intent(this, AppsActivity::class.java)) }
+    }
+
+    private fun addDockItem(dock: LinearLayout, label: String, setIcon: (ImageView) -> Unit): View {
+        val v = layoutInflater.inflate(R.layout.dock_item, dock, false)
+        setIcon(v.findViewById(R.id.icon))
+        v.findViewById<TextView>(R.id.label).text = label
+        dock.addView(v)
+        return v
+    }
+
+    // ---------------------------------------------------------------- player
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
+        pickController(list ?: emptyList())
+    }
+
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = renderPlayer()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = renderPlayer()
+        override fun onSessionDestroyed() { controller = null; renderPlayer() }
+    }
+
+    private fun connectMedia() {
+        if (!MediaListener.isAllowed(this)) {
+            controller = null
+            tag.text = getString(R.string.spotify_idle)
+            title.text = getString(R.string.allow_access)
+            artist.text = getString(R.string.allow_access_sub)
+            return
+        }
+        try {
+            val sm = sessions ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager).also {
+                it.addOnActiveSessionsChangedListener(sessionsListener, MediaListener.component(this))
+                sessions = it
+            }
+            pickController(sm.getActiveSessions(MediaListener.component(this)))
+        } catch (_: SecurityException) {
+            controller = null
+        }
+        renderPlayer()
+    }
+
+    private fun pickController(list: List<MediaController>) {
+        val best = list.firstOrNull { it.packageName == SPOTIFY } ?: list.firstOrNull()
+        if (best?.sessionToken != controller?.sessionToken) {
+            controller?.unregisterCallback(callback)
+            controller = best
+            best?.registerCallback(callback, ui)
+        }
+        renderPlayer()
+    }
+
+    private fun renderPlayer() {
+        if (!MediaListener.isAllowed(this)) return
+        val c = controller
+        val md = c?.metadata
+        val playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (md == null) {
+            tag.text = getString(R.string.spotify_idle)
+            title.text = getString(R.string.tap_to_open)
+            artist.text = ""
+            showDisc()
+            progress.progress = 0
+        } else {
+            tag.text = if (playing) getString(R.string.spotify_now) else "Spotify · pausado"
+            title.text = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+            artist.text = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+            val bmp: Bitmap? = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            if (bmp != null) {
+                art.imageTintList = null; art.setImageBitmap(bmp); art.setPadding(0, 0, 0, 0)
+            } else showDisc()
+        }
+        playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        updateProgress()
+    }
+
+    private fun showDisc() {
+        art.imageTintList = ColorStateList.valueOf(0xFF777777.toInt())
+        art.setImageResource(R.drawable.ic_disc)
+        art.setPadding(56, 56, 56, 56)
+    }
+
+    private fun updateProgress() {
+        val c = controller ?: return
+        val st = c.playbackState ?: return
+        val dur = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        if (dur <= 0) { progress.progress = 0; return }
+        var pos = st.position
+        if (st.state == PlaybackState.STATE_PLAYING) {
+            pos += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        }
+        progress.progress = ((pos.coerceIn(0, dur) * 1000) / dur).toInt()
+    }
+
+    private val ticker = object : Runnable {
+        override fun run() { updateProgress(); ui.postDelayed(this, 1000) }
+    }
+
+    private fun togglePlay() {
+        val c = controller
+        if (c == null) {
+            // nada tocando: abre o Spotify e manda play
+            if (Apps.launchPackage(this, SPOTIFY)) ui.postDelayed({ mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY) }, 4000)
+            return
+        }
+        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
+        else c.transportControls.play()
+    }
+
+    private fun mediaKey(code: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    private fun openListenerSettings() {
+        try { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+        catch (_: Throwable) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
+    override fun onDestroy() {
+        controller?.unregisterCallback(callback)
+        sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
+        ui.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+}

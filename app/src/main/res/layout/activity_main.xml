@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- logo em degradê no fundo (25%) -->
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:padding="20dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/logo_bg" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:padding="14dp">
+
+        <!-- coluna principal -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1.8"
+                android:orientation="horizontal">
+
+                <!-- logo + relógio -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/logo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="130dp"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/logo" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:orientation="vertical">
+
+                        <TextClock
+                            android:id="@+id/clock"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:format12Hour="HH:mm"
+                            android:format24Hour="HH:mm"
+                            android:includeFontPadding="false"
+                            android:textColor="@color/white"
+                            android:textSize="84sp"
+                            android:textStyle="bold" />
+
+                        <TextClock
+                            android:id="@+id/date"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:format12Hour="EEEE · dd MMM"
+                            android:format24Hour="EEEE · dd MMM"
+                            android:letterSpacing="0.12"
+                            android:textAllCaps="true"
+                            android:textColor="@color/red"
+                            android:textSize="18sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- player do Spotify -->
+                <LinearLayout
+                    android:id="@+id/player"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/panel_bg"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:id="@+id/art"
+                        android:layout_width="120dp"
+                        android:layout_height="120dp"
+                        android:background="@drawable/art_bg"
+                        android:contentDescription="Capa"
+                        android:padding="28dp"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_disc"
+                        android:tint="#777777" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/spotify_idle"
+                            android:textColor="@color/red"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/tap_to_open"
+                            android:textColor="@color/white"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/artist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/grey"
+                            android:textSize="15sp" />
+
+                        <ProgressBar
+                            android:id="@+id/progress"
+                            style="@android:style/Widget.ProgressBar.Horizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="4dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginBottom="6dp"
+                            android:max="1000"
+                            android:progressDrawable="@drawable/progress_red" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <ImageButton
+                                android:id="@+id/prev"
+                                style="@style/PlayerBtn"
+                                android:contentDescription="Anterior"
+                                android:src="@drawable/ic_prev" />
+
+                            <ImageButton
+                                android:id="@+id/playPause"
+                                style="@style/PlayerBtn"
+                                android:layout_marginStart="12dp"
+                                android:layout_marginEnd="12dp"
+                                android:contentDescription="Play ou pausa"
+                                android:src="@drawable/ic_play"
+                                android:tint="@color/red" />
+
+                            <ImageButton
+                                android:id="@+id/next"
+                                style="@style/PlayerBtn"
+                                android:contentDescription="Próxima"
+                                android:src="@drawable/ic_next" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- dock -->
+            <LinearLayout
+                android:id="@+id/dock"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginStart="-14dp"
+                android:layout_marginBottom="-14dp"
+                android:background="@drawable/dock_bg"
+                android:orientation="horizontal"
+                android:paddingTop="6dp" />
+        </LinearLayout>
+
+        <!-- barra de volume fixa -->
+        <LinearLayout
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="14dp"
+            android:background="@drawable/vol_bg"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="4dp">
+
+            <ImageButton
+                android:id="@+id/volUp"
+                style="@style/VolBtn"
+                android:contentDescription="Aumentar volume"
+                android:src="@drawable/ic_plus" />
+
+            <TextView
+                android:id="@+id/volLevel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/red"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/volDown"
+                style="@style/VolBtn"
+                android:contentDescription="Diminuir volume"
+                android:src="@drawable/ic_minus" />
+
+            <ImageButton
+                android:id="@+id/mute"
+                style="@style/VolBtn"
+                android:contentDescription="Mudo"
+                android:src="@drawable/ic_volume" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- abertura em tela cheia -->
+    <FrameLayout
+        android:id="@+id/introBox"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black"
+        android:visibility="gone">
+
+        <VideoView
+            android:id="@+id/intro"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+    </FrameLayout>
+</FrameLayout>

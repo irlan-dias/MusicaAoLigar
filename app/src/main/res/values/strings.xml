@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Identidade Off Road</string>
+    <string name="all_apps">Todos os apps</string>
+    <string name="search">Buscar app</string>
+    <string name="spotify_now">Spotify · tocando agora</string>
+    <string name="spotify_idle">Spotify</string>
+    <string name="tap_to_open">Toque para abrir o Spotify</string>
+    <string name="allow_access">Toque aqui para liberar o controle do Spotify</string>
+    <string name="allow_access_sub">Ative \"Identidade Off Road\" na lista que vai abrir</string>
+    <string name="pin">Fixar no dock</string>
+    <string name="unpin">Tirar do dock</string>
+    <string name="app_info">Informações do app</string>
+    <string name="not_installed">%1$s não está instalado</string>
+</resources>

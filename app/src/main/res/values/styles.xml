@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LauncherTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@drawable/bg_carbon</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:colorAccent">@color/red</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <style name="VolBtn">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/press</item>
+        <item name="android:tint">@color/white</item>
+    </style>
+
+    <style name="PlayerBtn">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/press</item>
+        <item name="android:tint">@color/white</item>
+    </style>
+</resources>
