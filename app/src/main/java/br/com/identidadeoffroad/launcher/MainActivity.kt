@@ -98,6 +98,7 @@ class MainActivity : Activity() {
         ui.post(ticker)
         logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
         if (App.startupPending && !startupRunning) runStartup()
+        askOverlayOnce()
     }
 
     override fun onPause() {
@@ -326,6 +327,24 @@ class MainActivity : Activity() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    /** Pede uma vez a permissão "Sobrepor a outros apps", que deixa o launcher abrir sozinho ao ligar. */
+    private fun askOverlayOnce() {
+        if (Settings.canDrawOverlays(this)) return
+        val prefs = getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("overlayAsked", false)) return
+        prefs.edit().putBoolean("overlayAsked", true).apply()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Abrir sozinho ao ligar")
+            .setMessage("Para a tela Identidade Off Road abrir sempre que a central ligar, ative \"Permitir sobreposição a outros apps\" na próxima tela.")
+            .setPositiveButton("Ativar") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Throwable) { }
+            }
+            .setNegativeButton("Agora não", null)
+            .show()
     }
 
     private fun openListenerSettings() {
