@@ -24,6 +24,16 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // guarda o erro se o app fechar sozinho, para mostrar na próxima vez que abrir
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val sw = java.io.StringWriter(); e.printStackTrace(java.io.PrintWriter(sw))
+                getSharedPreferences("launcher", MODE_PRIVATE).edit()
+                    .putString("lastCrash", sw.toString().take(3000)).commit()
+            } catch (_: Throwable) { }
+            previous?.uncaughtException(t, e)
+        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)

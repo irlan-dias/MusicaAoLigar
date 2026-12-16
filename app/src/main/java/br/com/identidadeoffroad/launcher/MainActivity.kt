@@ -79,6 +79,7 @@ class MainActivity : Activity() {
             if (!MediaListener.isAllowed(this)) openListenerSettings() else Apps.launchPackage(this, SPOTIFY)
         }
         introBox.setOnClickListener { finishIntro() } // tocar na tela pula a abertura
+        showLastCrash()
 
         // logo ao lado da hora girando 360° no próprio eixo (como uma moeda)
         val logo = findViewById<View>(R.id.logo)
@@ -327,6 +328,21 @@ class MainActivity : Activity() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    /** Se o app fechou por erro da última vez, mostra o erro na tela para o usuário fotografar. */
+    private fun showLastCrash() {
+        val prefs = getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        val crash = prefs.getString("lastCrash", null) ?: return
+        prefs.edit().remove("lastCrash").apply()
+        val tv = TextView(this).apply {
+            text = crash; textSize = 11f; setTextIsSelectable(true); setPadding(24, 16, 24, 16)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("O launcher fechou por um erro - tire uma foto desta tela")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     /** Pede uma vez a permissão "Sobrepor a outros apps", que deixa o launcher abrir sozinho ao ligar. */
