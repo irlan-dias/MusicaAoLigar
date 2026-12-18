@@ -168,7 +168,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         controls.addView(ring, new LinearLayout.LayoutParams(dp(84), dp(84)));
         LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(dp(92), dp(44));
         c2.topMargin = dp(12);
-        controls.addView(button("HiLight", v -> send("Momento marcado", "storage/tag_moment")), c2);
+        controls.addView(button("Marcar", v -> send("Momento marcado", "storage/tag_moment")), c2);
         root.addView(controls, at(W, W, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
 
         LinearLayout bottom = new LinearLayout(this);
@@ -423,13 +423,42 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         manual.setVisibility(View.GONE);
         live(true);
         update(st);
+        wifi.fullSpeed();
+        if (ble != null) ble.quiet();
         run(() -> {
+            quality(a);
             try { a.stream("restart"); } catch (Exception e) { log("Iniciar vídeo: " + e.getMessage()); }
             h.post(() -> { if (s == session) startPlayer(); });
             try { a.loadSchema(); log("Menus da câmera carregados"); }
             catch (Exception e) { log("Menus da câmera: " + e); }
             h.post(() -> { if (s == session) { fillModes(); poll(s); } });
         });
+    }
+
+    // ---------- qualidade do ao vivo ----------
+    private static final String[] QUALITY = {"Mais fluida (imagem mais simples)", "Equilibrada", "Mais nítida (pode travar)"};
+    private static final int[][] QUALITY_SET = {{4, 1000000}, {4, 2000000}, {7, 4000000}}; // tamanho e taxa
+
+    /** Só muda a imagem enviada ao app; o vídeo gravado no cartão continua igual. */
+    private void quality(GoProApi a) {
+        int[] q = QUALITY_SET[prefs.getInt("quality", 1)];
+        try { a.setting(64, q[0]); } catch (Exception e) { log("Tamanho do ao vivo: " + e.getMessage()); }
+        try { a.setting(62, q[1]); } catch (Exception e) { log("Taxa do ao vivo: " + e.getMessage()); }
+    }
+
+    private void chooseQuality() {
+        new AlertDialog.Builder(this).setTitle("Qualidade do ao vivo")
+                .setSingleChoiceItems(QUALITY, prefs.getInt("quality", 1), (d, i) -> {
+                    d.dismiss();
+                    prefs.edit().putInt("quality", i).apply();
+                    GoProApi a = api;
+                    if (a == null) return;
+                    toast("Reiniciando a imagem...");
+                    run(() -> {
+                        quality(a);
+                        try { a.stream("restart"); } catch (Exception e) { log("Reiniciar vídeo: " + e.getMessage()); }
+                    });
+                }).setNegativeButton("Fechar", null).show();
     }
 
     private void poll(int s) {
@@ -442,7 +471,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             h.post(() -> {
                 if (s != session) return;
                 if (st != null) update(st);
-                h.postDelayed(() -> poll(s), 1500);
+                h.postDelayed(() -> poll(s), recording ? 1500 : 3000);
             });
         });
     }
@@ -487,10 +516,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private void send(String ok, String... cmds) {
         if (!ready()) return;
         GoProApi a = api;
+        final int s = session;
         run(() -> {
             try {
                 for (String c : cmds) a.command(c);
                 if (ok != null) h.post(() -> toast(ok));
+                // Mostra logo o novo estado, sem esperar a próxima consulta.
+                h.postDelayed(() -> { if (s == session) run(() -> {
+                    try { JSONObject st = a.status(); h.post(() -> { if (s == session) update(st); }); } catch (Exception ignored) { }
+                }); }, 400);
             } catch (Exception e) {
                 log("Comando: " + e.getMessage());
                 h.post(() -> toast("A câmera não aceitou o comando"));
@@ -596,14 +630,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void more() {
-        String[] it = {"Preferências da câmera", "Localizar câmera (bipe)", "Parar o bipe", "Desligar câmera", "Reconectar", "Registro"};
+        String[] it = {"Qualidade do ao vivo", "Preferências da câmera", "Localizar câmera (bipe)", "Parar o bipe", "Desligar câmera", "Reconectar", "Registro"};
         new AlertDialog.Builder(this).setItems(it, (d, i) -> {
-            if (i == 0) settings(-1);
-            else if (i == 1) send("A câmera está apitando", "system/locate?p=1");
-            else if (i == 2) send(null, "system/locate?p=0");
-            else if (i == 3) new AlertDialog.Builder(this).setMessage("Desligar a câmera?")
+            if (i == 0) chooseQuality();
+            else if (i == 1) settings(-1);
+            else if (i == 2) send("A câmera está apitando", "system/locate?p=1");
+            else if (i == 3) send(null, "system/locate?p=0");
+            else if (i == 4) new AlertDialog.Builder(this).setMessage("Desligar a câmera?")
                     .setPositiveButton("Desligar", (x, y) -> send("Desligando", "system/sleep")).setNegativeButton("Cancelar", null).show();
-            else if (i == 4) restart();
+            else if (i == 5) restart();
             else showLog();
         }).show();
     }

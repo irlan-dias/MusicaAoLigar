@@ -77,6 +77,9 @@ final class GoProApi {
         return r;
     }
 
+    /** Itens internos da câmera; os do ao vivo (60 a 64) ficam no menu "Qualidade do ao vivo". */
+    private static final List<Integer> HIDDEN = java.util.Arrays.asList(60, 61, 62, 64, 92);
+
     /** Ajustes do modo atual (0 a 2) ou os gerais da câmera (-1). */
     List<JSONObject> settings(int mode) {
         List<JSONObject> r = new ArrayList<>();
@@ -88,7 +91,7 @@ final class GoProApi {
             for (int j = 0; ss != null && j < ss.length(); j++) {
                 JSONObject s = ss.optJSONObject(j);
                 JSONArray os = s.optJSONArray("options");
-                if (!s.optString("path_segment").endsWith("_sub_mode") && os != null && os.length() > 1) r.add(s);
+                if (!HIDDEN.contains(s.optInt("id")) && !s.optString("path_segment").endsWith("_sub_mode") && os != null && os.length() > 1) r.add(s);
             }
         }
         return r;

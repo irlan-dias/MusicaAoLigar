@@ -23,6 +23,7 @@ final class GoProWifi {
     private final WifiManager wm;
     private final Events ev;
     private ConnectivityManager.NetworkCallback watch, ask;
+    private final List<WifiManager.WifiLock> locks = new java.util.ArrayList<>();
     private int netId = -1;
 
     GoProWifi(Context c, Events e) {
@@ -48,6 +49,20 @@ final class GoProWifi {
         if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
         watch = callback();
         cm.requestNetwork(wifi().build(), watch);
+    }
+
+    /** Desliga a economia de energia do Wi-Fi durante o ao vivo; ela faz o vídeo chegar aos trancos. */
+    void fullSpeed() {
+        if (!locks.isEmpty()) return;
+        int[] modes = Build.VERSION.SDK_INT >= 29
+                ? new int[]{WifiManager.WIFI_MODE_FULL_HIGH_PERF, WifiManager.WIFI_MODE_FULL_LOW_LATENCY}
+                : new int[]{WifiManager.WIFI_MODE_FULL_HIGH_PERF};
+        for (int m : modes) try {
+            WifiManager.WifiLock l = wm.createWifiLock(m, "gopro" + m);
+            l.setReferenceCounted(false);
+            l.acquire();
+            locks.add(l);
+        } catch (Exception e) { ev.log("Wi-Fi em velocidade máxima: " + e); }
     }
 
     /** Modo direto. Devolve false se o Android recusar. */
@@ -82,6 +97,8 @@ final class GoProWifi {
     }
 
     void close() {
+        for (WifiManager.WifiLock l : locks) try { l.release(); } catch (Exception ignored) { }
+        locks.clear();
         for (ConnectivityManager.NetworkCallback c : new ConnectivityManager.NetworkCallback[]{watch, ask})
             if (c != null) try { cm.unregisterNetworkCallback(c); } catch (Exception ignored) { }
         watch = ask = null;

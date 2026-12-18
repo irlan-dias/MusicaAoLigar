@@ -125,6 +125,11 @@ final class GoProBle extends BluetoothGattCallback {
         else res.ready(ssid, pass);
     }
 
+    /** Bluetooth e Wi-Fi usam a mesma faixa; durante o vídeo o Bluetooth fala o mínimo. */
+    void quiet() {
+        if (gatt != null) try { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER); } catch (Exception ignored) { }
+    }
+
     void close() {
         closed = true;
         h.removeCallbacksAndMessages(null);
