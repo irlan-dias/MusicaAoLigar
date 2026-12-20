@@ -16,7 +16,6 @@ import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -49,15 +48,12 @@ class Avatar(
         private const val SIM_CARD_H = 438f
 
         val CLIPS = linkedMapOf(
-            "av_08_ligar" to Clip(R.raw.av_08_ligar, -487, -444, 496, 448, 7416),
             "av_11_tchau" to Clip(R.raw.av_11_tchau, -453, -477, 464, 488, 7083),
             "av_02a_guitarra" to Clip(R.raw.av_02a_guitarra, -326, -486, 464, 496, 7041),
             "av_02b_cabeca" to Clip(R.raw.av_02b_cabeca, -427, -402, 480, 408, 7458),
             "av_02c_bateria" to Clip(R.raw.av_02c_bateria, -657, -449, 736, 456, 7333),
             "av_02d_sinal" to Clip(R.raw.av_02d_sinal, -535, -411, 544, 416, 7750),
             "av_02e_joinha" to Clip(R.raw.av_02e_joinha, -338, -461, 352, 472, 7291),
-            "av_05_volume" to Clip(R.raw.av_05_volume, -464, -488, 480, 496, 7375),
-            "av_06_alto" to Clip(R.raw.av_06_alto, -548, -468, 560, 472, 7250),
             "av_07_pausa" to Clip(R.raw.av_07_pausa, -470, -479, 480, 488, 7208),
             "av_03_toque" to Clip(R.raw.av_03_toque, -349, -441, 384, 448, 6625),
             "av_01_parou" to Clip(R.raw.av_01_parou, -369, -424, 384, 432, 7166, 3517, 5667),
@@ -66,15 +62,12 @@ class Avatar(
         )
 
         val NAMES = mapOf(
-            "av_08_ligar" to "Ligar o carro (continência)",
             "av_11_tchau" to "Tchauzinho",
             "av_02a_guitarra" to "Troca de música: guitarra",
             "av_02b_cabeca" to "Troca de música: batendo cabeça",
             "av_02c_bateria" to "Troca de música: bateria",
             "av_02d_sinal" to "Troca de música: sinal do rock",
             "av_02e_joinha" to "Troca de música: joinha e piscada",
-            "av_05_volume" to "Aumentou o volume",
-            "av_06_alto" to "Volume muito alto",
             "av_07_pausa" to "Pausou a música",
             "av_03_toque" to "Tocou nele (susto)",
             "av_01_parou" to "O carro parou (balão)",
@@ -82,14 +75,16 @@ class Avatar(
             "av_09_noite" to "Noite (sono)",
         )
 
-        private val ROCKS = listOf("av_02a_guitarra", "av_02b_cabeca", "av_02c_bateria", "av_02d_sinal", "av_02e_joinha")
+        /** gestos de cada estilo de música; estilo sem vídeos próprios usa os gestos neutros */
+        private val STYLES = mapOf(
+            Genre.ROCK to listOf("av_02a_guitarra", "av_02b_cabeca", "av_02c_bateria", "av_02d_sinal"),
+        )
+        private val NEUTRAL = listOf("av_02e_joinha", "av_11_tchau")
         private val PHRASES = listOf("Ué, o que aconteceu?", "Por que paramos?", "Já chegamos?", "Acabou a trilha?")
 
         private const val GAP_MS = 15_000L          // intervalo mínimo entre aparições automáticas
         private const val STOP_MS = 8_000L          // parado há 8 s
         private const val STOP_COOLDOWN = 600_000L  // "carro parou" no máximo a cada 10 min
-        private const val VOL_COOLDOWN = 120_000L
-        private const val ALTO_COOLDOWN = 60_000L
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -98,12 +93,9 @@ class Avatar(
     private var current: String? = null
     private var active = false
     private var lastEnd = 0L
-    private var pendingLigar = false
-    private var rockBag = mutableListOf<String>()
-    private var lastRock: String? = null
+    private val bags = HashMap<String, MutableList<String>>()
+    private var lastDance: String? = null
     private var nextRandom = 0L
-    private var lastVol = 0L
-    private var lastAlto = 0L
     private var lastParou = -STOP_COOLDOWN
     private var moving = false
     private var stillSince = 0L
@@ -117,27 +109,23 @@ class Avatar(
         if (active == on) return
         active = on
         if (on) {
-            registerVolume(); startLocation()
+            startLocation()
             ui.post(randomTick)
-            if (pendingLigar) ui.postDelayed({ if (pendingLigar && active) { pendingLigar = false; play("av_08_ligar", force = true) } }, 1800)
         } else {
             stop()
-            unregisterVolume(); stopLocation()
+            stopLocation()
             ui.removeCallbacks(randomTick)
         }
     }
 
-    /** chamado quando a abertura termina */
-    fun onStartup() {
-        pendingLigar = true
-        if (active) ui.postDelayed({ if (pendingLigar && active) { pendingLigar = false; play("av_08_ligar", force = true) } }, 1800)
-    }
-
-    fun onTrackChanged() {
+    /** música nova: dança conforme o estilo que o agente descobriu */
+    fun onTrackChanged(style: String) {
         if (!musicPlaying) return
-        if (rockBag.isEmpty()) { rockBag = ROCKS.shuffled().toMutableList(); if (rockBag[0] == lastRock) rockBag.add(rockBag.removeAt(0)) }
-        val r = rockBag.removeAt(0); lastRock = r
-        play(r)
+        val list = STYLES[style] ?: NEUTRAL
+        val bag = bags.getOrPut(style) { mutableListOf() }
+        if (bag.isEmpty()) { bag.addAll(list.shuffled()); if (bag.size > 1 && bag[0] == lastDance) bag.add(bag.removeAt(0)) }
+        val id = bag.removeAt(0); lastDance = id
+        play(id)
     }
 
     fun onPaused() {
@@ -270,35 +258,6 @@ class Avatar(
             }
             ui.postDelayed(this, 5000)
         }
-    }
-
-    // ------------------------------------------------------------ volume (botões da tela e do volante)
-
-    private val volReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
-            val v = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
-            val prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-            if (v <= prev || v < 0) return
-            val max = (act.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            if (v >= max * 0.85f) {
-                if (now - lastAlto > ALTO_COOLDOWN) { lastAlto = now; play("av_06_alto", force = current == "av_05_volume") }
-            } else if (now - lastVol > VOL_COOLDOWN && musicPlaying) {
-                lastVol = now; play("av_05_volume")
-            }
-        }
-    }
-    private var volRegistered = false
-
-    private fun registerVolume() {
-        if (volRegistered) return
-        try { act.registerReceiver(volReceiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION")); volRegistered = true } catch (_: Throwable) { }
-    }
-
-    private fun unregisterVolume() {
-        if (!volRegistered) return
-        try { act.unregisterReceiver(volReceiver) } catch (_: Throwable) { }
-        volRegistered = false
     }
 
     // ------------------------------------------------------------ carro parou (velocidade do GPS)

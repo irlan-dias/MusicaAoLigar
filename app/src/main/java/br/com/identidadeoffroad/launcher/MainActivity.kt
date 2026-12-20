@@ -59,6 +59,8 @@ class MainActivity : Activity() {
     private lateinit var avatar: Avatar
     private var lastTrack: String? = null
     private var lastPlaying = false
+    private var genreKey: String? = null
+    private var genre = ""
 
     // ---------------------------------------------------------------- ciclo de vida
 
@@ -221,7 +223,6 @@ class MainActivity : Activity() {
             }, 1500)
         }
         startupRunning = false
-        avatar.onStartup()
         connectMedia()
     }
 
@@ -289,7 +290,11 @@ class MainActivity : Activity() {
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             val key = trackKey(metadata)
-            if (key != null && lastTrack != null && key != lastTrack) avatar.onTrackChanged()
+            if (key != null && lastTrack != null && key != lastTrack) {
+                // o agente descobre o estilo e o bonequinho dança conforme ele
+                Genre.classify(this@MainActivity, metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                    metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)) { avatar.onTrackChanged(it) }
+            }
             renderPlayer()
         }
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -342,7 +347,15 @@ class MainActivity : Activity() {
             showDisc()
             progress.progress = 0
         } else {
-            tag.text = if (playing) getString(R.string.spotify_now) else "Spotify · pausado"
+            tag.text = (if (playing) getString(R.string.spotify_now) else "Spotify · pausado") +
+                (if (genreKey == trackKey(md) && genre.isNotEmpty()) " · $genre" else "")
+            val k = trackKey(md)
+            if (k != null && k != genreKey) {
+                genreKey = k; genre = ""
+                Genre.classify(this, md.getString(MediaMetadata.METADATA_KEY_ARTIST), md.getString(MediaMetadata.METADATA_KEY_TITLE)) {
+                    if (genreKey == k) { genre = it; renderPlayer() }
+                }
+            }
             title.text = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
             artist.text = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
             val bmp: Bitmap? = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)

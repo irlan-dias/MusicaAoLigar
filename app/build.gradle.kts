@@ -14,8 +14,8 @@ android {
         // (a partir do 29 o Android bloqueia setWifiEnabled). Instala normal no Android 14.
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 31
-        versionName = "3.0.1"
+        versionCode = 32
+        versionName = "3.1"
     }
 
     buildTypes {
