@@ -131,7 +131,7 @@ class MainActivity : Activity() {
 
     /** Abertura em tela cheia -> liga o Wi-Fi -> mostra a tela inicial -> dá play no Spotify. */
     private fun runStartup() {
-        App.startupPending = false
+        App.markStartup(this)
         startupRunning = true
         avatar.setActive(false)
         enableWifi()
@@ -175,27 +175,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private var playTries = 0
+    private var openedSpotify = false
+
+    /**
+     * Dá play no Spotify e insiste até a música começar de verdade (até ~30 s):
+     * 1) manda o "play" direto para o Spotify, que liga em segundo plano e toca a última música;
+     * 2) quando a sessão do Spotify aparece, manda play por ela e confere se está tocando;
+     * 3) se depois de 8 s o Spotify ainda não respondeu, abre o app e volta para a tela inicial.
+     */
     private fun autoPlaySpotify() {
-        connectMedia()
-        val c = controller
-        if (c != null && c.packageName == SPOTIFY) {
-            c.transportControls.play()
-            startupRunning = false
-            avatar.onStartup()
-            return
+        playTries = 0
+        openedSpotify = false
+        spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY)
+        ui.postDelayed(playCheck, 1500)
+    }
+
+    private val playCheck = object : Runnable {
+        override fun run() {
+            playTries++
+            val sp = spotifySession()
+            val state = sp?.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING) { playDone(); return }
+            if (sp != null) {
+                sp.transportControls.play()
+            } else if (playTries % 3 == 0) {
+                spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY)
+            }
+            if (playTries == 6 && !openedSpotify && sp == null) {
+                openedSpotify = Apps.launchPackage(this@MainActivity, SPOTIFY)
+            }
+            if (playTries == 9 && sp == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+            if (playTries >= 20) { playDone(); return }
+            ui.postDelayed(this, 1500)
         }
-        // Spotify ainda não está aberto: abre, dá play e volta para a tela inicial
-        if (Apps.launchPackage(this, SPOTIFY)) {
+    }
+
+    private fun playDone() {
+        ui.removeCallbacks(playCheck)
+        if (openedSpotify) {
+            // abrimos o Spotify para ele acordar: espera um pouco e volta para a tela inicial
             ui.postDelayed({
-                mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
-                ui.postDelayed({
-                    startActivity(Intent(this, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
-                    startupRunning = false
-                    avatar.onStartup()
-                }, 2500)
-            }, 5000)
-        } else { startupRunning = false; avatar.onStartup() }
+                startActivity(Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+            }, 1500)
+        }
+        startupRunning = false
+        avatar.onStartup()
+        connectMedia()
+    }
+
+    private fun spotifySession(): MediaController? = try {
+        (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+            .getActiveSessions(MediaListener.component(this))
+            .firstOrNull { it.packageName == SPOTIFY }
+    } catch (_: Throwable) { null }
+
+    /** Botão de play enviado só para o Spotify (funciona mesmo com ele fechado). */
+    private fun spotifyButton(code: Int) {
+        for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            try {
+                sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(SPOTIFY)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, code)))
+            } catch (_: Throwable) { }
+        }
     }
 
     // ---------------------------------------------------------------- dock

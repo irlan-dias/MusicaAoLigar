@@ -14,7 +14,7 @@ import android.os.Looper
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        App.startupPending = true
+        App.requestStartup(c)
         val open = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         val h = Handler(Looper.getMainLooper())
