@@ -23,7 +23,10 @@ class App : Application() {
         /** depois de uma abertura, nenhuma outra por 3 min (o Android manda vários avisos ao ligar) */
         private const val NO_REPEAT_MS = 3 * 60 * 1000L
 
-        private fun bootStamp() = (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 60_000L
+        /** número da partida (o Android conta cada vez que liga); se não houver, usa a hora em que ligou */
+        private fun bootStamp(c: Context): Long = try {
+            android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT).toLong() * 1000
+        } catch (_: Throwable) { (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 60_000L }
 
         /** Pede a abertura, a não ser que ela já tenha rodado há pouco nesta mesma partida. */
         /**
@@ -32,7 +35,7 @@ class App : Application() {
          */
         fun requestStartup(c: Context, wake: Boolean = false) {
             val p = c.getSharedPreferences("launcher", Context.MODE_PRIVATE)
-            val sameBoot = Math.abs(p.getLong("introBoot", -9) - bootStamp()) <= 1
+            val sameBoot = Math.abs(p.getLong("introBoot", -9) - bootStamp(c)) <= 1
             val recent = SystemClock.elapsedRealtime() - p.getLong("introAt", -NO_REPEAT_MS * 2) < NO_REPEAT_MS
             if (!sameBoot || (wake && !recent)) startupPending = true
         }
@@ -41,7 +44,7 @@ class App : Application() {
         fun markStartup(c: Context) {
             startupPending = false
             c.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit()
-                .putLong("introBoot", bootStamp()).putLong("introAt", SystemClock.elapsedRealtime()).commit()
+                .putLong("introBoot", bootStamp(c)).putLong("introAt", SystemClock.elapsedRealtime()).commit()
         }
     }
 
