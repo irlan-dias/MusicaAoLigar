@@ -1,0 +1,338 @@
+package br.com.identidadeoffroad.launcher
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import java.util.Calendar
+import kotlin.random.Random
+
+/**
+ * O bonequinho escondido atrás da janela do player.
+ * Os vídeos já vêm com posição, escala e os trechos em que ele passa na frente da janela;
+ * aqui só se decide QUANDO cada um entra e ONDE fica na tela.
+ *
+ * Medidas dos vídeos em "pixels da simulação" (tela 1280x720): dx/dy são a posição do canto
+ * do vídeo em relação à borda esquerda da janela do player (x) e ao topo do dock (y).
+ */
+class Avatar(
+    private val act: Activity,
+    private val root: FrameLayout,
+    private val player: View,
+    private val dock: View
+) {
+    data class Clip(val res: Int, val dx: Int, val dy: Int, val w: Int, val h: Int, val ms: Int,
+                    val balloonFrom: Int = -1, val balloonTo: Int = -1)
+
+    companion object {
+        /** altura da janela do player na simulação, usada como régua de escala */
+        private const val SIM_CARD_H = 438f
+
+        val CLIPS = linkedMapOf(
+            "av_08_ligar" to Clip(R.raw.av_08_ligar, -487, -444, 496, 448, 7416),
+            "av_11_tchau" to Clip(R.raw.av_11_tchau, -453, -477, 464, 488, 7083),
+            "av_02a_guitarra" to Clip(R.raw.av_02a_guitarra, -326, -486, 464, 496, 7041),
+            "av_02b_cabeca" to Clip(R.raw.av_02b_cabeca, -427, -402, 480, 408, 7458),
+            "av_02c_bateria" to Clip(R.raw.av_02c_bateria, -657, -449, 736, 456, 7333),
+            "av_02d_sinal" to Clip(R.raw.av_02d_sinal, -535, -411, 544, 416, 7750),
+            "av_02e_joinha" to Clip(R.raw.av_02e_joinha, -338, -461, 352, 472, 7291),
+            "av_05_volume" to Clip(R.raw.av_05_volume, -464, -488, 480, 496, 7375),
+            "av_06_alto" to Clip(R.raw.av_06_alto, -548, -468, 560, 472, 7250),
+            "av_07_pausa" to Clip(R.raw.av_07_pausa, -470, -479, 480, 488, 7208),
+            "av_03_toque" to Clip(R.raw.av_03_toque, -349, -441, 384, 448, 6625),
+            "av_01_parou" to Clip(R.raw.av_01_parou, -369, -424, 384, 432, 7166, 3517, 5667),
+            "av_10_passeio" to Clip(R.raw.av_10_passeio, -536, -396, 544, 416, 9208),
+            "av_09_noite" to Clip(R.raw.av_09_noite, -536, -457, 544, 464, 6208),
+        )
+
+        val NAMES = mapOf(
+            "av_08_ligar" to "Ligar o carro (continência)",
+            "av_11_tchau" to "Tchauzinho",
+            "av_02a_guitarra" to "Troca de música: guitarra",
+            "av_02b_cabeca" to "Troca de música: batendo cabeça",
+            "av_02c_bateria" to "Troca de música: bateria",
+            "av_02d_sinal" to "Troca de música: sinal do rock",
+            "av_02e_joinha" to "Troca de música: joinha e piscada",
+            "av_05_volume" to "Aumentou o volume",
+            "av_06_alto" to "Volume muito alto",
+            "av_07_pausa" to "Pausou a música",
+            "av_03_toque" to "Tocou nele (susto)",
+            "av_01_parou" to "O carro parou (balão)",
+            "av_10_passeio" to "Passeio pela tela",
+            "av_09_noite" to "Noite (sono)",
+        )
+
+        private val ROCKS = listOf("av_02a_guitarra", "av_02b_cabeca", "av_02c_bateria", "av_02d_sinal", "av_02e_joinha")
+        private val PHRASES = listOf("Ué, o que aconteceu?", "Por que paramos?", "Já chegamos?", "Acabou a trilha?")
+
+        private const val GAP_MS = 15_000L          // intervalo mínimo entre aparições automáticas
+        private const val STOP_MS = 8_000L          // parado há 8 s
+        private const val STOP_COOLDOWN = 600_000L  // "carro parou" no máximo a cada 10 min
+        private const val VOL_COOLDOWN = 120_000L
+        private const val ALTO_COOLDOWN = 60_000L
+    }
+
+    private val ui = Handler(Looper.getMainLooper())
+    private var view: AlphaVideoView? = null
+    private var balloon: Balloon? = null
+    private var current: String? = null
+    private var active = false
+    private var lastEnd = 0L
+    private var pendingLigar = false
+    private var rockBag = mutableListOf<String>()
+    private var lastRock: String? = null
+    private var nextRandom = 0L
+    private var lastVol = 0L
+    private var lastAlto = 0L
+    private var lastParou = -STOP_COOLDOWN
+    private var moving = false
+    private var stillSince = 0L
+    var musicPlaying = false
+
+    private val now get() = SystemClock.elapsedRealtime()
+
+    // ------------------------------------------------------------ ligação com a tela inicial
+
+    fun setActive(on: Boolean) {
+        if (active == on) return
+        active = on
+        if (on) {
+            registerVolume(); startLocation()
+            ui.post(randomTick)
+            if (pendingLigar) ui.postDelayed({ if (pendingLigar && active) { pendingLigar = false; play("av_08_ligar", force = true) } }, 1800)
+        } else {
+            stop()
+            unregisterVolume(); stopLocation()
+            ui.removeCallbacks(randomTick)
+        }
+    }
+
+    /** chamado quando a abertura termina */
+    fun onStartup() {
+        pendingLigar = true
+        if (active) ui.postDelayed({ if (pendingLigar && active) { pendingLigar = false; play("av_08_ligar", force = true) } }, 1800)
+    }
+
+    fun onTrackChanged() {
+        if (!musicPlaying) return
+        if (rockBag.isEmpty()) { rockBag = ROCKS.shuffled().toMutableList(); if (rockBag[0] == lastRock) rockBag.add(rockBag.removeAt(0)) }
+        val r = rockBag.removeAt(0); lastRock = r
+        play(r)
+    }
+
+    fun onPaused() {
+        ui.postDelayed({ if (!musicPlaying) play("av_07_pausa") }, 1500)
+    }
+
+    fun onPlayingChanged(playing: Boolean) {
+        musicPlaying = playing
+        if (playing && nextRandom == 0L) scheduleRandom()
+    }
+
+    // ------------------------------------------------------------ tocar um gesto
+
+    /** force = ignora o intervalo mínimo (toque, menu de teste, ligar) */
+    fun play(id: String, force: Boolean = false) {
+        val clip = CLIPS[id] ?: return
+        if (!active || player.width == 0) return
+        if (current != null) { if (!force) return; stop() }
+        if (!force && now - lastEnd < GAP_MS) return
+
+        val rl = IntArray(2); root.getLocationInWindow(rl)
+        val pl = IntArray(2); player.getLocationInWindow(pl)
+        val dl = IntArray(2); dock.getLocationInWindow(dl)
+        val k = player.height / SIM_CARD_H
+        val ax = pl[0] - rl[0]           // borda esquerda da janela do player
+        val ay = dl[1] - rl[1]           // topo do dock
+        val lp = FrameLayout.LayoutParams((clip.w * k).toInt(), (clip.h * k).toInt())
+        lp.leftMargin = ax + (clip.dx * k).toInt()
+        lp.topMargin = ay + (clip.dy * k).toInt()
+
+        current = id
+        var self: AlphaVideoView? = null
+        val v = AlphaVideoView(act, clip.res, object : AlphaVideoView.Listener {
+            override fun onStarted() {
+                if (clip.balloonFrom >= 0) showBalloon(ax, ay, k, clip)
+            }
+            override fun onEnded() { val me = self; ui.post { if (view === me) removeView() } }
+            override fun onTap(rawX: Float, rawY: Float): Boolean {
+                // só conta como toque nele se for na parte visível (fora da janela do player)
+                val sx = IntArray(2); player.getLocationOnScreen(sx)
+                if (rawX >= sx[0] || current == "av_03_toque") return false
+                ui.post { play("av_03_toque", force = true) }
+                return true
+            }
+        })
+        self = v
+        view = v
+        // entra logo antes da tela de abertura (que fica por último no layout)
+        root.addView(v, (root.childCount - 1).coerceAtLeast(0), lp)
+        // segurança: se o vídeo travar, some depois do tempo dele + 3 s
+        val mine = v
+        ui.postDelayed({ if (view === mine) mine.finish() }, clip.ms + 3000L)
+    }
+
+    fun stop() {
+        view?.finish()
+        removeView()
+    }
+
+    private fun removeView() {
+        val v = view ?: return
+        view = null
+        if (current != null) lastEnd = now
+        current = null
+        try { root.removeView(v) } catch (_: Throwable) { }
+        balloon?.let { try { root.removeView(it) } catch (_: Throwable) { } }
+        balloon = null
+    }
+
+    // ------------------------------------------------------------ balão do "carro parou"
+
+    private fun showBalloon(ax: Int, ay: Int, k: Float, clip: Clip) {
+        val b = Balloon(act, PHRASES.random(), k)
+        // ponta do balão no ponto (438, 116) da simulação
+        val tipX = ax + ((438 - 690) * k).toInt()
+        val tipY = ay + ((116 - 491) * k).toInt()
+        val lp = FrameLayout.LayoutParams((440 * k).toInt(), (170 * k).toInt())
+        lp.leftMargin = tipX - (424 * k).toInt()
+        lp.topMargin = tipY - (96 * k).toInt()
+        b.pivotX = 424 * k; b.pivotY = 96 * k
+        b.scaleX = 0f; b.scaleY = 0f
+        root.addView(b, (root.childCount - 1).coerceAtLeast(0), lp)
+        balloon = b
+        ui.postDelayed({
+            if (balloon === b) b.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2f)).start()
+        }, clip.balloonFrom.toLong())
+        ui.postDelayed({
+            if (balloon === b) b.animate().scaleX(0f).scaleY(0f).setDuration(120).start()
+        }, clip.balloonTo.toLong() - 120)
+    }
+
+    private class Balloon(ctx: Context, private val text: String, private val k: Float) : View(ctx) {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E0202B"); style = Paint.Style.STROKE; strokeWidth = 4f; strokeJoin = Paint.Join.ROUND
+        }
+        private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#15161A"); textSize = 33f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
+        }
+        private val path = Path().apply {
+            // mesmo desenho da simulação (440x170, ponta em 424,96)
+            moveTo(34f, 6f); lineTo(346f, 6f); quadTo(374f, 6f, 374f, 34f); lineTo(374f, 40f); lineTo(424f, 96f)
+            lineTo(358f, 76f); quadTo(352f, 80f, 346f, 80f); lineTo(34f, 80f); quadTo(6f, 80f, 6f, 52f)
+            lineTo(6f, 34f); quadTo(6f, 6f, 34f, 6f); close()
+        }
+        override fun onDraw(c: Canvas) {
+            c.save(); c.scale(k, k)
+            c.drawPath(path, fill); c.drawPath(path, stroke)
+            c.drawText(text, 190f, 55f, txt)
+            c.restore()
+        }
+    }
+
+    // ------------------------------------------------------------ aparições aleatórias com música
+
+    private fun scheduleRandom() { nextRandom = now + Random.nextLong(60_000, 240_000) }
+
+    private val randomTick = object : Runnable {
+        override fun run() {
+            if (active && musicPlaying && nextRandom != 0L && now >= nextRandom && current == null) {
+                val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                val night = h >= 22 || h < 5
+                val id = when {
+                    night && Random.nextBoolean() -> "av_09_noite"
+                    Random.nextBoolean() -> "av_11_tchau"
+                    else -> "av_10_passeio"
+                }
+                play(id)
+                scheduleRandom()
+            }
+            ui.postDelayed(this, 5000)
+        }
+    }
+
+    // ------------------------------------------------------------ volume (botões da tela e do volante)
+
+    private val volReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            val v = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            val prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+            if (v <= prev || v < 0) return
+            val max = (act.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (v >= max * 0.85f) {
+                if (now - lastAlto > ALTO_COOLDOWN) { lastAlto = now; play("av_06_alto", force = current == "av_05_volume") }
+            } else if (now - lastVol > VOL_COOLDOWN && musicPlaying) {
+                lastVol = now; play("av_05_volume")
+            }
+        }
+    }
+    private var volRegistered = false
+
+    private fun registerVolume() {
+        if (volRegistered) return
+        try { act.registerReceiver(volReceiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION")); volRegistered = true } catch (_: Throwable) { }
+    }
+
+    private fun unregisterVolume() {
+        if (!volRegistered) return
+        try { act.unregisterReceiver(volReceiver) } catch (_: Throwable) { }
+        volRegistered = false
+    }
+
+    // ------------------------------------------------------------ carro parou (velocidade do GPS)
+
+    fun hasLocation() = act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private val locListener = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            if (!l.hasSpeed()) return
+            val s = l.speed // m/s
+            if (s > 4.2f) { moving = true; stillSince = 0 }               // acima de ~15 km/h
+            else if (s < 0.8f && moving) {
+                if (stillSince == 0L) stillSince = now
+                else if (now - stillSince >= STOP_MS) {
+                    moving = false; stillSince = 0
+                    if (now - lastParou > STOP_COOLDOWN) { lastParou = now; play("av_01_parou") }
+                }
+            }
+        }
+        @Deprecated("API antiga") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLocation() {
+        if (!hasLocation()) return
+        try {
+            val lm = act.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locListener, Looper.getMainLooper())
+        } catch (_: Throwable) { }
+    }
+
+    private fun stopLocation() {
+        try { (act.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locListener) } catch (_: Throwable) { }
+    }
+}

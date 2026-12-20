@@ -56,6 +56,9 @@ class MainActivity : Activity() {
     private lateinit var playPause: ImageButton
     private lateinit var introBox: FrameLayout
     private lateinit var intro: VideoView
+    private lateinit var avatar: Avatar
+    private var lastTrack: String? = null
+    private var lastPlaying = false
 
     // ---------------------------------------------------------------- ciclo de vida
 
@@ -70,6 +73,7 @@ class MainActivity : Activity() {
         playPause = findViewById(R.id.playPause)
         introBox = findViewById(R.id.introBox)
         intro = findViewById(R.id.intro)
+        avatar = Avatar(this, findViewById(R.id.root), findViewById(R.id.player), findViewById(R.id.dock))
 
         VolumeBar.bind(this)
         findViewById<View>(R.id.prev).setOnClickListener { controller?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
@@ -89,6 +93,8 @@ class MainActivity : Activity() {
             interpolator = LinearInterpolator()
             repeatCount = ValueAnimator.INFINITE
         }
+        // segurar o dedo na logo abre o menu para testar cada gesto do avatar
+        logo.setOnLongClickListener { avatarTestMenu(); true }
     }
 
     override fun onResume() {
@@ -99,13 +105,16 @@ class MainActivity : Activity() {
         ui.post(ticker)
         logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
         if (App.startupPending && !startupRunning) runStartup()
+        if (introBox.visibility != View.VISIBLE) avatar.setActive(true)
         askOverlayOnce()
+        if (!startupRunning && introBox.visibility != View.VISIBLE) askLocationOnce()
     }
 
     override fun onPause() {
         super.onPause()
         ui.removeCallbacks(ticker)
         logoSpin?.pause()
+        avatar.setActive(false)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -124,6 +133,7 @@ class MainActivity : Activity() {
     private fun runStartup() {
         App.startupPending = false
         startupRunning = true
+        avatar.setActive(false)
         enableWifi()
         introBox.visibility = View.VISIBLE
         intro.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.abertura}"))
@@ -137,6 +147,7 @@ class MainActivity : Activity() {
         if (introBox.visibility != View.VISIBLE) return
         intro.stopPlayback()
         introBox.visibility = View.GONE
+        avatar.setActive(true)
         waitForInternetThenPlay(0)
     }
 
@@ -170,6 +181,7 @@ class MainActivity : Activity() {
         if (c != null && c.packageName == SPOTIFY) {
             c.transportControls.play()
             startupRunning = false
+            avatar.onStartup()
             return
         }
         // Spotify ainda não está aberto: abre, dá play e volta para a tela inicial
@@ -180,9 +192,10 @@ class MainActivity : Activity() {
                     startActivity(Intent(this, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
                     startupRunning = false
+                    avatar.onStartup()
                 }, 2500)
             }, 5000)
-        } else startupRunning = false
+        } else { startupRunning = false; avatar.onStartup() }
     }
 
     // ---------------------------------------------------------------- dock
@@ -231,8 +244,16 @@ class MainActivity : Activity() {
     }
 
     private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = renderPlayer()
-        override fun onPlaybackStateChanged(state: PlaybackState?) = renderPlayer()
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            val key = trackKey(metadata)
+            if (key != null && lastTrack != null && key != lastTrack) avatar.onTrackChanged()
+            renderPlayer()
+        }
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            val playing = state?.state == PlaybackState.STATE_PLAYING
+            if (lastPlaying && state?.state == PlaybackState.STATE_PAUSED) { avatar.musicPlaying = false; avatar.onPaused() }
+            renderPlayer()
+        }
         override fun onSessionDestroyed() { controller = null; renderPlayer() }
     }
 
@@ -289,6 +310,44 @@ class MainActivity : Activity() {
         }
         playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         updateProgress()
+        lastTrack = trackKey(md)
+        lastPlaying = playing
+        avatar.onPlayingChanged(playing)
+    }
+
+    private fun trackKey(md: MediaMetadata?): String? {
+        md ?: return null
+        val t = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: return null
+        return t + "|" + (md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+    }
+
+    // ---------------------------------------------------------------- avatar
+
+    private fun avatarTestMenu() {
+        val ids = Avatar.CLIPS.keys.toList()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Testar o avatar")
+            .setItems(ids.map { Avatar.NAMES[it] ?: it }.toTypedArray()) { _, i ->
+                ui.postDelayed({ avatar.play(ids[i], force = true) }, 400)
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    /** Pede uma única vez a localização, usada só para saber quando o carro parou. */
+    private fun askLocationOnce() {
+        if (avatar.hasLocation()) return
+        val prefs = getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("locationAsked", false)) return
+        prefs.edit().putBoolean("locationAsked", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7 && avatar.hasLocation() && introBox.visibility != View.VISIBLE) {
+            avatar.setActive(false); avatar.setActive(true)
+        }
     }
 
     private fun showDisc() {
@@ -373,6 +432,7 @@ class MainActivity : Activity() {
         sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
         ui.removeCallbacksAndMessages(null)
         logoSpin?.cancel()
+        avatar.setActive(false)
         super.onDestroy()
     }
 }
