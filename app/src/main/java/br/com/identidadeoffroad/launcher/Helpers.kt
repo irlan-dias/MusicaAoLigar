@@ -71,27 +71,3 @@ object Apps {
         }
     }
 }
-
-/** Liga os botões da barra de volume fixa de qualquer tela. */
-object VolumeBar {
-    fun bind(a: Activity) {
-        val am = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val level = a.findViewById<TextView>(R.id.volLevel)
-        val mute = a.findViewById<ImageButton>(R.id.mute)
-        fun refresh() {
-            val muted = am.isStreamMute(AudioManager.STREAM_MUSIC)
-            level.text = if (muted) "—" else am.getStreamVolume(AudioManager.STREAM_MUSIC).toString()
-            mute.setImageResource(if (muted) R.drawable.ic_mute else R.drawable.ic_volume)
-        }
-        a.findViewById<ImageButton>(R.id.volUp).setOnClickListener {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI); refresh()
-        }
-        a.findViewById<ImageButton>(R.id.volDown).setOnClickListener {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI); refresh()
-        }
-        mute.setOnClickListener {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI); refresh()
-        }
-        refresh()
-    }
-}
