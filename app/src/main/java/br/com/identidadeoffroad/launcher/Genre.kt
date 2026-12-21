@@ -18,6 +18,10 @@ import java.util.concurrent.Executors
  */
 object Genre {
     const val ROCK = "Rock"
+    const val METAL = "Metal"
+    const val PROG = "Rock Progressivo"
+    const val MPB = "MPB"
+    const val REGGAE = "Reggae"
     const val SERTANEJO = "Sertanejo"
     const val FUNK = "Funk"
     const val ELETRONICA = "Eletrônica"
@@ -71,13 +75,17 @@ object Genre {
         return when {
             has("gospel", "crist", "christian", "religi", "worship", "louvor") -> GOSPEL
             has("sertanej", "country", "forro", "piseiro", "arrocha", "vaneira", "modao") -> SERTANEJO
-            has("rock", "metal", "punk", "grunge", "hard", "alternativ", "indie") -> ROCK
+            has("prog", "art rock", "progressiv") -> PROG
+            has("metal", "thrash", "death", "doom", "grindcore", "metalcore") -> METAL
+            has("reggae", "ska", "dub", "dancehall") -> REGGAE
+            has("mpb", "bossa", "musica popular brasileira") -> MPB
+            has("rock", "punk", "grunge", "hard", "alternativ", "indie") -> ROCK
             has("funk carioca", "brazilian funk", "funk brasileiro", "baile", "brega funk") -> FUNK
             has("hip-hop", "hip hop", "rap", "trap") -> RAP
             has("electr", "eletr", "dance", "house", "techno", "trance", "edm") -> ELETRONICA
             has("pagode", "samba") -> PAGODE
             has("funk") -> FUNK
-            has("pop", "mpb", "axe", "reggae", "latin", "r&b", "soul", "brasileir", "brazil") -> POP
+            has("pop", "axe", "latin", "r&b", "soul", "brasileir", "brazil") -> POP
             else -> POP
         }
     }

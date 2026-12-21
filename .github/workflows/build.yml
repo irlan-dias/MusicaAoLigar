@@ -31,7 +31,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: launcher-v${{ github.run_number }}
-          name: Launcher Identidade Off Road 3.1 (build ${{ github.run_number }})
+          name: Launcher Identidade Off Road 4.0 (build ${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: LauncherIdentidadeOffRoad.apk

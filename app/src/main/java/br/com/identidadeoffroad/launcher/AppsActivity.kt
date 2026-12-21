@@ -26,7 +26,6 @@ class AppsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_apps)
-        VolumeBar.bind(this)
         findViewById<View>(R.id.back).setOnClickListener { finish() }
 
         adapter = object : BaseAdapter() {

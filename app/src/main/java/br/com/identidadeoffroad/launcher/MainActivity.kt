@@ -77,14 +77,14 @@ class MainActivity : Activity() {
         intro = findViewById(R.id.intro)
         avatar = Avatar(this, findViewById(R.id.root), findViewById(R.id.player), findViewById(R.id.dock))
 
-        VolumeBar.bind(this)
         findViewById<View>(R.id.prev).setOnClickListener { controller?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
         findViewById<View>(R.id.next).setOnClickListener { controller?.transportControls?.skipToNext() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
         playPause.setOnClickListener { togglePlay() }
         findViewById<View>(R.id.player).setOnClickListener {
-            if (!MediaListener.isAllowed(this)) openListenerSettings() else Apps.launchPackage(this, SPOTIFY)
+            // o Spotify só abre pelo ícone dele no dock; aqui só pede a permissão, se faltar
+            if (!MediaListener.isAllowed(this)) openListenerSettings()
         }
-        introBox.setOnClickListener { finishIntro() } // tocar na tela pula a abertura
+        introBox.setOnClickListener { } // tela preta enquanto o Spotify começa a tocar
         showLastCrash()
 
         // logo ao lado da hora girando 360° no próprio eixo (como uma moeda)
@@ -102,7 +102,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         buildDock()
-        VolumeBar.bind(this)
         connectMedia()
         ui.post(ticker)
         logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
@@ -131,26 +130,25 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- ao ligar a central
 
-    /** Abertura em tela cheia -> liga o Wi-Fi -> mostra a tela inicial -> dá play no Spotify. */
+    /**
+     * Ao ligar: liga o Wi-Fi -> 3 s depois abre o Spotify e dá play -> quando a música
+     * começa de verdade, volta para a tela inicial (o Spotify continua tocando).
+     * Enquanto isso a tela inicial fica coberta por uma tela preta.
+     */
     private fun runStartup() {
         App.markStartup(this)
         startupRunning = true
         avatar.setActive(false)
         enableWifi()
         introBox.visibility = View.VISIBLE
-        intro.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.abertura}"))
-        intro.setOnPreparedListener { mp -> mp.setVolume(0f, 0f); intro.start() }
-        intro.setOnCompletionListener { finishIntro() }
-        intro.setOnErrorListener { _, _, _ -> finishIntro(); true }
-        ui.postDelayed({ finishIntro() }, 15_000) // segurança: nunca fica preso na abertura
+        ui.postDelayed({ openSpotifyAndPlay() }, 3000)
+        ui.postDelayed({ if (startupRunning) playDone() }, 45_000) // segurança: nunca fica preso
     }
 
     private fun finishIntro() {
         if (introBox.visibility != View.VISIBLE) return
-        intro.stopPlayback()
         introBox.visibility = View.GONE
         avatar.setActive(true)
-        waitForInternetThenPlay(0)
     }
 
     private fun enableWifi() {
@@ -168,14 +166,6 @@ class MainActivity : Activity() {
         return cm.activeNetworkInfo?.isConnected == true
     }
 
-    /** Espera até 20 s pela internet e então toca; se não vier, tenta tocar mesmo assim. */
-    private fun waitForInternetThenPlay(tries: Int) {
-        if (online() || tries >= 20) {
-            autoPlaySpotify()
-        } else {
-            ui.postDelayed({ waitForInternetThenPlay(tries + 1) }, 1000)
-        }
-    }
 
     private var playTries = 0
     private var openedSpotify = false
@@ -186,43 +176,39 @@ class MainActivity : Activity() {
      * 2) quando a sessão do Spotify aparece, manda play por ela e confere se está tocando;
      * 3) se depois de 8 s o Spotify ainda não respondeu, abre o app e volta para a tela inicial.
      */
-    private fun autoPlaySpotify() {
+    private fun openSpotifyAndPlay() {
         playTries = 0
-        openedSpotify = false
-        spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY)
-        ui.postDelayed(playCheck, 1500)
+        openedSpotify = Apps.launchPackage(this, SPOTIFY)
+        ui.postDelayed({ spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY) }, 1500)
+        ui.postDelayed(playCheck, 2500)
     }
 
+    /** confere a cada 1 s se a música começou; insiste no play até ~35 s */
     private val playCheck = object : Runnable {
         override fun run() {
             playTries++
             val sp = spotifySession()
-            val state = sp?.playbackState?.state
-            if (state == PlaybackState.STATE_PLAYING) { playDone(); return }
-            if (sp != null) {
-                sp.transportControls.play()
-            } else if (playTries % 3 == 0) {
-                spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY)
-            }
-            if (playTries == 6 && !openedSpotify && sp == null) {
-                openedSpotify = Apps.launchPackage(this@MainActivity, SPOTIFY)
-            }
-            if (playTries == 9 && sp == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
-            if (playTries >= 20) { playDone(); return }
-            ui.postDelayed(this, 1500)
+            if (sp?.playbackState?.state == PlaybackState.STATE_PLAYING) { playDone(); return }
+            if (sp != null) { if (playTries % 2 == 0) sp.transportControls.play() }
+            else if (playTries % 4 == 0) spotifyButton(KeyEvent.KEYCODE_MEDIA_PLAY)
+            if (playTries == 12 && sp == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+            if (playTries >= 35) { playDone(); return }
+            ui.postDelayed(this, 1000)
         }
     }
 
+    /** música tocando: volta para a tela inicial e tira a tela preta */
     private fun playDone() {
         ui.removeCallbacks(playCheck)
+        startupRunning = false
+        introBox.visibility = View.GONE
         if (openedSpotify) {
-            // abrimos o Spotify para ele acordar: espera um pouco e volta para a tela inicial
             ui.postDelayed({
                 startActivity(Intent(this, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
-            }, 1500)
+            }, 800)
         }
-        startupRunning = false
+        avatar.setActive(true)
         connectMedia()
     }
 
