@@ -1,22 +1,15 @@
 package br.com.identidadeoffroad.launcher
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -40,6 +33,8 @@ class Avatar(
     private val player: View,
     private val dock: View
 ) {
+    data class Speech(val text: String, val from: Int, val to: Int)
+
     data class Clip(val res: Int, val dx: Int, val dy: Int, val w: Int, val h: Int, val ms: Int,
                     val balloonFrom: Int = -1, val balloonTo: Int = -1)
 
@@ -128,7 +123,11 @@ class Avatar(
             Genre.REGGAE to listOf("av_28_reggae_paz", "av_29_reggae_contratempo", "av_30_reggae_maos", "av_31_reggae_punho", "av_32_reggae_voltinha", "av_33_reggae_paz2"),
         )
         private val NEUTRAL = listOf("av_02e_joinha", "av_11_tchau")
-        private val PHRASES = listOf("Ué, o que aconteceu?", "Por que paramos?", "Já chegamos?", "Acabou a trilha?")
+        private val PHRASES = listOf("Ué, o que\naconteceu?", "Por que\nparamos?", "Já\nchegamos?", "Acabou\na trilha?")
+        /** excesso de velocidade: duas falas seguidas sobre o vídeo do "carro parou" */
+        private val SPEEDING = listOf(Speech("Devagar,\nIrlan!", 2200, 4300), Speech("Olha o limite\nde velocidade", 4500, 6800))
+        private const val SPEEDING_MS = 5_000L          // acima do limite há 5 s
+        private const val SPEEDING_COOLDOWN = 300_000L  // no máximo a cada 5 min
 
         private const val GAP_MS = 15_000L          // intervalo mínimo entre aparições automáticas
         private const val STOP_MS = 8_000L          // parado há 8 s
@@ -137,7 +136,6 @@ class Avatar(
 
     private val ui = Handler(Looper.getMainLooper())
     private var view: AlphaVideoView? = null
-    private var balloon: Balloon? = null
     private var current: String? = null
     private var active = false
     private var lastEnd = 0L
@@ -157,11 +155,12 @@ class Avatar(
         if (active == on) return
         active = on
         if (on) {
-            startLocation()
+            SpeedMonitor.add(act, speed)
             ui.post(randomTick)
         } else {
             stop()
-            stopLocation()
+            SpeedMonitor.remove(speed)
+            redSince = 0; stillSince = 0
             ui.removeCallbacks(randomTick)
         }
     }
@@ -188,7 +187,7 @@ class Avatar(
     // ------------------------------------------------------------ tocar um gesto
 
     /** force = ignora o intervalo mínimo (toque, menu de teste, ligar) */
-    fun play(id: String, force: Boolean = false) {
+    fun play(id: String, force: Boolean = false, speech: List<Speech>? = null) {
         val clip = CLIPS[id] ?: return
         if (!active || player.width == 0) return
         if (current != null) { if (!force) return; stop() }
@@ -208,7 +207,10 @@ class Avatar(
         var self: AlphaVideoView? = null
         val v = AlphaVideoView(act, clip.res, object : AlphaVideoView.Listener {
             override fun onStarted() {
-                if (clip.balloonFrom >= 0) showBalloon(ax, ay, k, clip)
+                when {
+                    speech != null -> speech.forEach { showBalloon(ax, ay, k, it.text, it.from, it.to) }
+                    clip.balloonFrom >= 0 -> showBalloon(ax, ay, k, PHRASES.random(), clip.balloonFrom, clip.balloonTo)
+                }
             }
             override fun onEnded() { val me = self; ui.post { if (view === me) removeView() } }
             override fun onTap(rawX: Float, rawY: Float): Boolean {
@@ -239,51 +241,81 @@ class Avatar(
         if (current != null) lastEnd = now
         current = null
         try { root.removeView(v) } catch (_: Throwable) { }
-        balloon?.let { try { root.removeView(it) } catch (_: Throwable) { } }
-        balloon = null
+        for (b in balloons) { b.animate().cancel(); try { root.removeView(b) } catch (_: Throwable) { } }
+        balloons.clear()
     }
 
     // ------------------------------------------------------------ balão do "carro parou"
 
-    private fun showBalloon(ax: Int, ay: Int, k: Float, clip: Clip) {
-        val b = Balloon(act, PHRASES.random(), k)
-        // ponta do balão no ponto (438, 116) da simulação
-        val tipX = ax + ((438 - 690) * k).toInt()
-        val tipY = ay + ((116 - 491) * k).toInt()
-        val lp = FrameLayout.LayoutParams((440 * k).toInt(), (170 * k).toInt())
-        lp.leftMargin = tipX - (424 * k).toInt()
-        lp.topMargin = tipY - (96 * k).toInt()
-        b.pivotX = 424 * k; b.pivotY = 96 * k
+    private val balloons = mutableListOf<Balloon>()
+
+    private fun showBalloon(ax: Int, ay: Int, k: Float, text: String, from: Int, to: Int) {
+        val b = Balloon(act, text, k)
+        // ponta do rabinho perto da cabeça dele: ponto (448, 128) da simulação
+        val tipX = ax + ((448 - 690) * k).toInt()
+        val tipY = ay + ((128 - 491) * k).toInt()
+        val margin = (8 * k).toInt()
+        // o balão fica à esquerda/acima da ponta, mas nunca sai da tela
+        var left = (tipX - b.tipOffsetX()).toInt()
+        left = left.coerceIn(margin, (root.width - b.viewW - margin).coerceAtLeast(margin))
+        b.tailX = (tipX - left).toFloat()
+        val top = (tipY - b.viewH).coerceAtLeast(margin)
+        val lp = FrameLayout.LayoutParams(b.viewW, b.viewH)
+        lp.leftMargin = left; lp.topMargin = top
+        b.pivotX = b.tailX; b.pivotY = b.viewH.toFloat()
         b.scaleX = 0f; b.scaleY = 0f
         root.addView(b, (root.childCount - 1).coerceAtLeast(0), lp)
-        balloon = b
+        balloons.add(b)
         ui.postDelayed({
-            if (balloon === b) b.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2f)).start()
-        }, clip.balloonFrom.toLong())
+            if (b in balloons) b.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2f)).start()
+        }, from.toLong())
         ui.postDelayed({
-            if (balloon === b) b.animate().scaleX(0f).scaleY(0f).setDuration(120).start()
-        }, clip.balloonTo.toLong() - 120)
+            if (b in balloons) b.animate().scaleX(0f).scaleY(0f).setDuration(120).withEndAction {
+                balloons.remove(b); try { root.removeView(b) } catch (_: Throwable) { }
+            }.start()
+        }, to.toLong() - 120)
     }
 
-    private class Balloon(ctx: Context, private val text: String, private val k: Float) : View(ctx) {
+    /** Balão de fala com o texto em linhas (quebra com \n), borda vermelha e rabinho apontando para ele. */
+    private class Balloon(ctx: Context, text: String, private val k: Float) : View(ctx) {
+        private val lines = text.split("\n")
+        private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#15161A"); textSize = 28f * k; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
+        }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E0202B"); style = Paint.Style.STROKE; strokeWidth = 4f; strokeJoin = Paint.Join.ROUND
+            color = Color.parseColor("#E0202B"); style = Paint.Style.STROKE; strokeWidth = 4f * k; strokeJoin = Paint.Join.ROUND
         }
-        private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#15161A"); textSize = 33f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
-        }
-        private val path = Path().apply {
-            // mesmo desenho da simulação (440x170, ponta em 424,96)
-            moveTo(34f, 6f); lineTo(346f, 6f); quadTo(374f, 6f, 374f, 34f); lineTo(374f, 40f); lineTo(424f, 96f)
-            lineTo(358f, 76f); quadTo(352f, 80f, 346f, 80f); lineTo(34f, 80f); quadTo(6f, 80f, 6f, 52f)
-            lineTo(6f, 34f); quadTo(6f, 6f, 34f, 6f); close()
-        }
+        private val pad = 20f * k
+        private val lineH = 32f * k
+        private val tail = 30f * k
+        private val edge = 4f * k
+        private val boxW = (lines.maxOf { txt.measureText(it) } + 2 * pad)
+        private val boxH = lines.size * lineH + 1.1f * pad
+        val viewW = (boxW + 2 * edge).toInt()
+        val viewH = (boxH + tail + 2 * edge).toInt()
+        /** posição x da ponta do rabinho dentro do balão */
+        var tailX = boxW - 22f * k
+            set(v) { field = v.coerceIn(edge + 34f * k, edge + boxW - 14f * k); invalidate() }
+        fun tipOffsetX() = edge + boxW - 22f * k
+
         override fun onDraw(c: Canvas) {
-            c.save(); c.scale(k, k)
-            c.drawPath(path, fill); c.drawPath(path, stroke)
-            c.drawText(text, 190f, 55f, txt)
-            c.restore()
+            val box = Path().apply {
+                addRoundRect(android.graphics.RectF(edge, edge, edge + boxW, edge + boxH), 22f * k, 22f * k, Path.Direction.CW)
+            }
+            val bottom = edge + boxH
+            val tri = Path().apply {
+                moveTo(tailX - 28f * k, bottom - 6f * k); lineTo(tailX - 8f * k, bottom - 6f * k)
+                lineTo(tailX, bottom + tail - 2f * k); close()
+            }
+            box.op(tri, Path.Op.UNION)
+            c.drawPath(box, fill); c.drawPath(box, stroke)
+            val fm = txt.fontMetrics
+            val textTop = edge + (boxH - lines.size * lineH) / 2f
+            lines.forEachIndexed { i, l ->
+                val base = textTop + i * lineH + (lineH - (fm.descent - fm.ascent)) / 2f - fm.ascent
+                c.drawText(l, edge + boxW / 2f, base, txt)
+            }
         }
     }
 
@@ -308,38 +340,30 @@ class Avatar(
         }
     }
 
-    // ------------------------------------------------------------ carro parou (velocidade do GPS)
+    // ------------------------------------------------------------ carro parou / excesso de velocidade
 
-    fun hasLocation() = act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fun hasLocation() = SpeedMonitor.hasPermission(act)
 
-    private val locListener = object : LocationListener {
-        override fun onLocationChanged(l: Location) {
-            if (!l.hasSpeed()) return
-            val s = l.speed // m/s
-            if (s > 4.2f) { moving = true; stillSince = 0 }               // acima de ~15 km/h
-            else if (s < 0.8f && moving) {
-                if (stillSince == 0L) stillSince = now
-                else if (now - stillSince >= STOP_MS) {
-                    moving = false; stillSince = 0
-                    if (now - lastParou > STOP_COOLDOWN) { lastParou = now; play("av_01_parou") }
-                }
+    private var redSince = 0L
+    private var lastSpeeding = -SPEEDING_COOLDOWN
+
+    private val speed = SpeedMonitor.Listener { kmh, limit, _ ->
+        val v = kmh ?: return@Listener
+        // carro parou: andou acima de ~15 km/h e ficou parado 8 s
+        if (v > 15) { moving = true; stillSince = 0 }
+        else if (v < 3 && moving) {
+            if (stillSince == 0L) stillSince = now
+            else if (now - stillSince >= STOP_MS) {
+                moving = false; stillSince = 0
+                if (now - lastParou > STOP_COOLDOWN) { lastParou = now; play("av_01_parou") }
             }
         }
-        @Deprecated("API antiga") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
-        override fun onProviderEnabled(p: String) {}
-        override fun onProviderDisabled(p: String) {}
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun startLocation() {
-        if (!hasLocation()) return
-        try {
-            val lm = act.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locListener, Looper.getMainLooper())
-        } catch (_: Throwable) { }
-    }
-
-    private fun stopLocation() {
-        try { (act.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locListener) } catch (_: Throwable) { }
+        // excesso de velocidade: acima do limite da via por 5 s
+        if (limit != null && v > limit) {
+            if (redSince == 0L) redSince = now
+            else if (now - redSince >= SPEEDING_MS && now - lastSpeeding > SPEEDING_COOLDOWN) {
+                if (current == null) { lastSpeeding = now; redSince = 0; play("av_01_parou", force = true, speech = SPEEDING) }
+            }
+        } else redSince = 0
     }
 }

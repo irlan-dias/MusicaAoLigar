@@ -35,6 +35,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val SPOTIFY = "com.spotify.music"
+        const val MAPS = "com.google.android.apps.maps"
         private val DOCK_FIXED = listOf(
             Triple("Spotify", R.drawable.ic_music, SPOTIFY),
             Triple("Google Maps", R.drawable.ic_map, "com.google.android.apps.maps"),
@@ -57,6 +58,8 @@ class MainActivity : Activity() {
     private lateinit var introBox: FrameLayout
     private lateinit var intro: VideoView
     private lateinit var avatar: Avatar
+    private lateinit var speedo: SpeedView
+    private val speedListener = SpeedMonitor.Listener { kmh, limit, _ -> speedo.set(kmh, limit) }
     private var lastTrack: String? = null
     private var lastPlaying = false
     private var genreKey: String? = null
@@ -75,6 +78,7 @@ class MainActivity : Activity() {
         playPause = findViewById(R.id.playPause)
         introBox = findViewById(R.id.introBox)
         intro = findViewById(R.id.intro)
+        speedo = findViewById(R.id.speedo)
         avatar = Avatar(this, findViewById(R.id.root), findViewById(R.id.player), findViewById(R.id.dock))
 
         findViewById<View>(R.id.prev).setOnClickListener { controller?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
@@ -107,6 +111,8 @@ class MainActivity : Activity() {
         logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
         if (App.startupPending && !startupRunning) runStartup()
         if (introBox.visibility != View.VISIBLE) avatar.setActive(true)
+        MapPanel.hide()
+        if (SpeedMonitor.hasPermission(this)) SpeedMonitor.add(this, speedListener) else speedo.set(null, null)
         askOverlayOnce()
         if (!startupRunning && introBox.visibility != View.VISIBLE) askLocationOnce()
     }
@@ -116,6 +122,7 @@ class MainActivity : Activity() {
         ui.removeCallbacks(ticker)
         logoSpin?.pause()
         avatar.setActive(false)
+        SpeedMonitor.remove(speedListener)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -243,6 +250,7 @@ class MainActivity : Activity() {
                 else { iv.setImageResource(icon); iv.setColorFilter(red) }
             }.setOnClickListener {
                 if (target == "#bluetooth") startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                else if (target == MAPS && Apps.launchPackage(this, target)) MapPanel.show(this)
                 else if (!Apps.launchPackage(this, target)) android.widget.Toast.makeText(this,
                     getString(R.string.not_installed, label), android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -387,8 +395,9 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7 && avatar.hasLocation() && introBox.visibility != View.VISIBLE) {
-            avatar.setActive(false); avatar.setActive(true)
+        if (requestCode == 7 && SpeedMonitor.hasPermission(this)) {
+            SpeedMonitor.add(this, speedListener)
+            SpeedMonitor.restart()
         }
     }
 
