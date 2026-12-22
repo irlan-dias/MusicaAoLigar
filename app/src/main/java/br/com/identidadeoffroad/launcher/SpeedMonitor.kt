@@ -66,14 +66,14 @@ object SpeedMonitor {
             val v = if (l.hasSpeed()) (l.speed * 3.6f).roundToInt() else 0
             kmh = if (v < 3) 0 else v
             lookupLimit(l)
-            notifyAll()
+            notifyListeners()
         }
         @Deprecated("API antiga") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
         override fun onProviderEnabled(p: String) {}
-        override fun onProviderDisabled(p: String) { kmh = null; notifyAll() }
+        override fun onProviderDisabled(p: String) { kmh = null; notifyListeners() }
     }
 
-    private fun notifyAll() { for (l in listeners.toList()) l.onSpeed(kmh, limit, last) }
+    private fun notifyListeners() { for (l in listeners.toList()) l.onSpeed(kmh, limit, last) }
 
     @SuppressLint("MissingPermission")
     private fun start() {
@@ -107,7 +107,7 @@ object SpeedMonitor {
             try { v = query(lat, lon); ok = true } catch (_: Throwable) { }
             ui.post {
                 busy = false
-                if (ok) { limit = v; notifyAll() } // sem internet: mantém o último limite conhecido
+                if (ok) { limit = v; notifyListeners() } // sem internet: mantém o último limite conhecido
             }
         }
     }
