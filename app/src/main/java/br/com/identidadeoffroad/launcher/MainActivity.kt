@@ -111,7 +111,6 @@ class MainActivity : Activity() {
         logoSpin?.let { if (it.isStarted) it.resume() else it.start() }
         if (App.startupPending && !startupRunning) runStartup()
         if (introBox.visibility != View.VISIBLE) avatar.setActive(true)
-        MapPanel.hide()
         if (SpeedMonitor.hasPermission(this)) SpeedMonitor.add(this, speedListener) else speedo.set(null, null)
         askOverlayOnce()
         if (!startupRunning && introBox.visibility != View.VISIBLE) askLocationOnce()
@@ -250,7 +249,8 @@ class MainActivity : Activity() {
                 else { iv.setImageResource(icon); iv.setColorFilter(red) }
             }.setOnClickListener {
                 if (target == "#bluetooth") startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                else if (target == MAPS && Apps.launchPackage(this, target)) MapPanel.show(this)
+                else if (target == MAPS && packageManager.getLaunchIntentForPackage(MAPS) != null)
+                    startActivity(Intent(this, PainelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 else if (!Apps.launchPackage(this, target)) android.widget.Toast.makeText(this,
                     getString(R.string.not_installed, label), android.widget.Toast.LENGTH_SHORT).show()
             }

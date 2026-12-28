@@ -19,7 +19,7 @@ class App : Application() {
         /** true quando a próxima vez que a tela inicial aparecer deve tocar a abertura. */
         @Volatile var startupPending = false
         private var screenOffAt = 0L
-        private const val SLEEP_AS_NEW_START_MS = 2 * 60 * 1000L
+        private const val SLEEP_AS_NEW_START_MS = 15 * 60 * 1000L // tela apagada 15 min = carro desligado
         /** depois de uma abertura, nenhuma outra por 3 min (o Android manda vários avisos ao ligar) */
         private const val NO_REPEAT_MS = 3 * 60 * 1000L
 

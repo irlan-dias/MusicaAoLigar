@@ -41,6 +41,16 @@
             </intent-filter>
         </activity>
 
+        <!-- painel do player que fica ao lado do Google Maps na tela dividida -->
+        <activity
+            android:name=".PainelActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="br.com.identidadeoffroad.launcher.painel"
+            android:excludeFromRecents="true"
+            android:theme="@style/LauncherTheme" />
+
         <activity
             android:name=".AppsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"

@@ -15,12 +15,10 @@ import android.os.Looper
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         App.requestStartup(c)
+        // só traz a tela inicial uma vez, e só quando a central acabou de ligar
+        if (!App.startupPending) return
         val open = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        val h = Handler(Looper.getMainLooper())
-        // abre agora e de novo depois de alguns segundos, caso a tela de fábrica abra por cima
-        for (delay in longArrayOf(0L, 4000L, 9000L)) {
-            h.postDelayed({ try { c.startActivity(open) } catch (_: Throwable) { } }, delay)
-        }
+        Handler(Looper.getMainLooper()).postDelayed({ try { c.startActivity(open) } catch (_: Throwable) { } }, 1500)
     }
 }
